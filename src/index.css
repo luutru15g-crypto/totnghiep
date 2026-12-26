@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+/* Clean chemistry stacked reaction arrows (e.g. C2H4 + H2O --[H3PO4, t°]--> C2H5OH) */
+.chem-arrow {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin: 0 0.25rem;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.chem-arrow-top,
+.chem-arrow-bot {
+  font-size: 0.72em;
+  line-height: 1.1;
+  color: inherit;
+  white-space: nowrap;
+  padding: 0 0.2rem;
+}
+
+.chem-arrow-sym {
+  font-size: 1.15em;
+  line-height: 0.75;
+  letter-spacing: -0.02em;
+  width: 100%;
+  text-align: center;
+}
+
+/* Official MoET exam-style chemistry data tables (IR absorption, enthalpy ΔfH°298) */
+.chem-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 0.65rem 0;
+}
+
+.chem-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+  background-color: #ffffff;
+  border: 1px solid #94a3b8;
+}
+
+.chem-th,
+.chem-td {
+  border: 1px solid #94a3b8;
+  padding: 0.45rem 0.65rem;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.chem-th {
+  background-color: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.chem-td:first-child,
+.chem-th:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+
+.math-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+  margin: 0.5rem 0;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  header,
+  nav,
+  button,
+  .no-print {
+    display: none !important;
+  }
+
+  #ai-exam-printable-area,
+  #bank-exam-printable-area,
+  #theory-printable-area {
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .chem-table,
+  .chem-table-wrap,
+  table,
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  h1, h2, h3, h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Ôn Thi Tốt Nghiệp Online - Luyện Đề & Tạo Đề AI",
+  "description": "Nền tảng ôn thi tốt nghiệp THPT trực tuyến chuẩn cấu trúc mới. Hỗ trợ tạo đề thi bằng AI thông minh, quản lý ngân hàng câu hỏi theo ma trận và chuyên đề, thi thử trực tuyến có chấm điểm và lời giải chi tiết.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
