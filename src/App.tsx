@@ -12,12 +12,14 @@ import { ExamResultView } from './components/ExamResultView';
 import { AuthModal } from './components/AuthModal';
 import { UserManagementModal } from './components/UserManagementModal';
 import { TeacherManagementView } from './components/TeacherManagementView';
+import { AdminStatsView } from './components/AdminStatsView';
 import { TheoryReviewView } from './components/TheoryReviewView';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { LoginPage } from './components/LoginPage';
 import { StudentExamPortal } from './components/StudentExamPortal';
 import { storageService } from './services/storage';
 import { authService } from './services/authService';
+import { logTeacherActivity } from './services/activityLogger';
 import { Exam, Question, ExamSubmission } from './types/exam';
 import { User } from './types/auth';
 import { GraduationCap, ShieldCheck, Sparkles } from 'lucide-react';
@@ -79,12 +81,102 @@ export default function App() {
     });
   }, [currentUser]);
 
-  // Keep students strictly within 'theory' and 'ai-generator' tabs
+  // Keep students strictly within 'theory' and 'ai-generator' tabs, and protect admin-only tabs
   useEffect(() => {
     if (currentUser?.role === 'student' && currentTab !== 'theory' && currentTab !== 'ai-generator') {
       setCurrentTab('theory');
+    } else if (
+      currentUser?.role !== 'admin' &&
+      (currentTab === 'teachers' || currentTab === 'stats')
+    ) {
+      setCurrentTab(currentUser?.role === 'student' ? 'theory' : 'exams');
     }
   }, [currentUser, currentTab]);
+
+  // Real-time user activity heartbeat for admin statistics
+  useEffect(() => {
+    const userId = currentUser?.id;
+    if (!userId) return;
+
+    let lastTickMs = Date.now();
+    const sendHeartbeat = (seconds: number, useBeacon = false) => {
+      const payload = JSON.stringify({
+        userId,
+        activeSeconds: Math.max(0, Math.min(120, Math.round(seconds))),
+      });
+      if (useBeacon && typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        try {
+          const blob = new Blob([payload], { type: 'application/json' });
+          navigator.sendBeacon('/api/admin/activity/heartbeat', blob);
+          return;
+        } catch {
+          // Fall back to fetch
+        }
+      }
+      fetch('/api/admin/activity/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: useBeacon,
+      }).catch(() => {});
+    };
+
+    // Immediate presence ping on login / load
+    sendHeartbeat(0);
+
+    const intervalId = window.setInterval(() => {
+      const now = Date.now();
+      const elapsedSec = Math.round((now - lastTickMs) / 1000);
+      lastTickMs = now;
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat(elapsedSec);
+      }
+    }, 30000);
+
+    const handleVisibility = () => {
+      const now = Date.now();
+      if (document.visibilityState === 'hidden') {
+        const elapsedSec = Math.round((now - lastTickMs) / 1000);
+        lastTickMs = now;
+        if (elapsedSec > 0) sendHeartbeat(elapsedSec, true);
+      } else {
+        lastTickMs = now;
+        sendHeartbeat(0);
+      }
+    };
+
+    const handlePageHide = () => {
+      const elapsedSec = Math.round((Date.now() - lastTickMs) / 1000);
+      lastTickMs = Date.now();
+      sendHeartbeat(elapsedSec, true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+      const elapsedSec = Math.round((Date.now() - lastTickMs) / 1000);
+      if (elapsedSec >= 2 && document.visibilityState === 'visible') {
+        sendHeartbeat(elapsedSec, true);
+      }
+    };
+  }, [currentUser?.id]);
+
+  // Record which section a teacher visits during their session
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'teacher') return;
+    const tabLabels: Record<NavTab, string> = {
+      exams: 'Kho Đề Thi',
+      'ai-generator': 'Tạo Đề AI',
+      theory: 'Ôn Lý Thuyết',
+      teachers: 'Quản Lý Giáo Viên',
+      stats: 'Thống Kê',
+    };
+    logTeacherActivity(currentUser, 'tab_visit', `Truy cập mục: ${tabLabels[currentTab] || currentTab}`);
+  }, [currentUser?.id, currentUser?.role, currentTab]);
 
   // Handlers for switching and authentication
   const handleAuthSuccess = (user: User) => {
@@ -131,6 +223,11 @@ export default function App() {
     }
 
     storageService.addExam(examWithAuthor);
+    logTeacherActivity(
+      currentUser,
+      'exam_save',
+      `Lưu đề vào kho: "${examWithAuthor.title}" (${examWithAuthor.totalQuestions || examWithAuthor.questions.length} câu)`
+    );
     refreshData(currentUser);
 
     if (startImmediately) {
@@ -143,11 +240,18 @@ export default function App() {
 
   const handleRenameExam = (id: string, newTitle: string) => {
     storageService.renameExam(id, newTitle);
+    logTeacherActivity(currentUser, 'exam_rename', `Đổi tên đề thành: "${newTitle}"`);
     refreshData(currentUser);
   };
 
   const handleDeleteExam = (id: string) => {
+    const target = allExams.find((e) => e.id === id);
     storageService.deleteExam(id);
+    logTeacherActivity(
+      currentUser,
+      'exam_delete',
+      `Xoá đề khỏi kho: "${target?.title || id}"`
+    );
     refreshData(currentUser);
   };
 
@@ -195,6 +299,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    logTeacherActivity(currentUser, 'logout', 'Đăng xuất khỏi hệ thống', true);
     authService.logout();
     setCurrentUser(null);
     setActiveExam(null);
@@ -320,6 +425,10 @@ export default function App() {
                 onUserSwitched={handleAuthSuccess}
                 onUsersUpdated={() => refreshData(currentUser)}
               />
+            )}
+
+            {currentTab === 'stats' && currentUser?.role === 'admin' && (
+              <AdminStatsView currentUser={currentUser} allExams={allExams} />
             )}
           </>
         )}

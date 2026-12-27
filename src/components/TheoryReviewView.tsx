@@ -279,6 +279,7 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
           grade,
           topicTitle: activeEntry.topic.title,
           lessonTitle: activeEntry.lesson.title,
+          userId: currentUser?.id,
         }),
       }
     );

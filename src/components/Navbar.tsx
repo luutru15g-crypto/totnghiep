@@ -16,10 +16,11 @@ import {
   Check,
   KeyRound,
   Lock,
+  BarChart3,
 } from 'lucide-react';
 import { User } from '../types/auth';
 
-export type NavTab = 'exams' | 'ai-generator' | 'theory' | 'teachers';
+export type NavTab = 'exams' | 'ai-generator' | 'theory' | 'teachers' | 'stats';
 
 interface NavbarProps {
   currentTab: NavTab;
@@ -139,49 +140,47 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>Ôn Lý Thuyết</span>
             </button>
 
-            {/* DEDICATED TEACHER MANAGEMENT TAB FOR ADMIN */}
+            {/* DEDICATED TEACHER MANAGEMENT & STATS TABS FOR ADMIN */}
             {isAdmin && (
-              <button
-                onClick={() => onSelectTab('teachers')}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold transition-all ${
-                  currentTab === 'teachers'
-                    ? 'bg-gradient-to-r from-purple-700 to-indigo-700 text-white shadow-sm shadow-purple-300'
-                    : 'text-purple-700 bg-purple-50/80 hover:bg-purple-100 border border-purple-200/70'
-                }`}
-              >
-                <Users className="w-4 h-4 text-purple-600" />
-                <span>Quản Lý Giáo Viên</span>
-                {teachersCount !== undefined && (
-                  <span
-                    className={`text-xs px-1.5 py-0.2 rounded-full font-bold ${
-                      currentTab === 'teachers' ? 'bg-purple-900 text-white' : 'bg-purple-200 text-purple-900'
-                    }`}
-                  >
-                    {teachersCount}
-                  </span>
-                )}
-              </button>
+              <>
+                <button
+                  onClick={() => onSelectTab('teachers')}
+                  className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
+                    currentTab === 'teachers'
+                      ? 'bg-gradient-to-r from-purple-700 to-indigo-700 text-white shadow-sm shadow-purple-300'
+                      : 'text-purple-700 bg-purple-50/80 hover:bg-purple-100 border border-purple-200/70'
+                  }`}
+                >
+                  <Users className={`w-4 h-4 ${currentTab === 'teachers' ? 'text-white' : 'text-purple-600'}`} />
+                  <span>Giáo Viên</span>
+                  {teachersCount !== undefined && (
+                    <span
+                      className={`text-xs px-1.5 py-0.2 rounded-full font-bold ${
+                        currentTab === 'teachers' ? 'bg-purple-900 text-white' : 'bg-purple-200 text-purple-900'
+                      }`}
+                    >
+                      {teachersCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  onClick={() => onSelectTab('stats')}
+                  className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
+                    currentTab === 'stats'
+                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-sm shadow-amber-300'
+                      : 'text-amber-800 bg-amber-50/90 hover:bg-amber-100 border border-amber-200/80'
+                  }`}
+                >
+                  <BarChart3 className={`w-4 h-4 ${currentTab === 'stats' ? 'text-white' : 'text-amber-600'}`} />
+                  <span>Thống Kê</span>
+                </button>
+              </>
             )}
           </nav>
 
           {/* User Profile & Role Area */}
           <div className="flex items-center gap-2.5 relative" ref={dropdownRef}>
-            {/* If Admin, show Quick Admin button */}
-            {isAdmin && (
-              <button
-                onClick={() => onSelectTab('teachers')}
-                className={`hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-xs ${
-                  currentTab === 'teachers'
-                    ? 'bg-purple-700 text-white border-purple-800'
-                    : 'bg-purple-50 text-purple-700 hover:bg-purple-100 border-purple-200'
-                }`}
-                title="Quản lý và cấp quyền danh sách tài khoản giáo viên"
-              >
-                <Users className="w-3.5 h-3.5" />
-                <span>DS Giáo Viên</span>
-              </button>
-            )}
-
             {/* User Profile Pill */}
             <button
               type="button"
@@ -272,18 +271,31 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
                 </div>
 
-                {/* If Admin: Quick Link to User Management */}
+                {/* If Admin: Quick Link to User Management & Stats */}
                 {isAdmin && (
-                  <button
-                    onClick={() => {
-                      setProfileDropdownOpen(false);
-                      onSelectTab('teachers');
-                    }}
-                    className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-800 font-bold mb-1.5 transition-colors border border-purple-200"
-                  >
-                    <Users className="w-4 h-4 text-purple-600" />
-                    <span>Quản Lý Danh Sách Giáo Viên</span>
-                  </button>
+                  <div className="space-y-1 mb-1.5">
+                    <button
+                      onClick={() => {
+                        setProfileDropdownOpen(false);
+                        onSelectTab('stats');
+                      }}
+                      className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold transition-colors border border-amber-200"
+                    >
+                      <BarChart3 className="w-4 h-4 text-amber-600" />
+                      <span>Thống Kê Hoạt Động Hệ Thống</span>
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setProfileDropdownOpen(false);
+                        onSelectTab('teachers');
+                      }}
+                      className="w-full flex items-center gap-2 p-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-800 font-bold transition-colors border border-purple-200"
+                    >
+                      <Users className="w-4 h-4 text-purple-600" />
+                      <span>Quản Lý Danh Sách Giáo Viên</span>
+                    </button>
+                  </div>
                 )}
 
 
@@ -389,15 +401,26 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span>Lý Thuyết</span>
         </button>
         {isAdmin && (
-          <button
-            onClick={() => onSelectTab('teachers')}
-            className={`flex flex-col items-center py-1 px-2 text-[11px] font-bold rounded ${
-              currentTab === 'teachers' ? 'text-purple-700 font-extrabold bg-purple-100' : 'text-purple-700 bg-purple-50'
-            }`}
-          >
-            <Users className="w-4 h-4 mb-0.5" />
-            <span>Giáo Viên</span>
-          </button>
+          <>
+            <button
+              onClick={() => onSelectTab('teachers')}
+              className={`flex flex-col items-center py-1 px-2 text-[11px] font-bold rounded ${
+                currentTab === 'teachers' ? 'text-purple-700 font-extrabold bg-purple-100' : 'text-purple-700 bg-purple-50'
+              }`}
+            >
+              <Users className="w-4 h-4 mb-0.5" />
+              <span>Giáo Viên</span>
+            </button>
+            <button
+              onClick={() => onSelectTab('stats')}
+              className={`flex flex-col items-center py-1 px-2 text-[11px] font-bold rounded ${
+                currentTab === 'stats' ? 'text-amber-800 font-extrabold bg-amber-100' : 'text-amber-800 bg-amber-50'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4 mb-0.5" />
+              <span>Thống Kê</span>
+            </button>
+          </>
         )}
         {!isStudent && (
           <button

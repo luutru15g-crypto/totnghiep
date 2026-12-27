@@ -38,6 +38,7 @@ import { ExamExportButtons } from './ExamExportButtons';
 import { ExamStatisticsModal } from './ExamStatisticsModal';
 import { ShareExamModal } from './ShareExamModal';
 import { storageService } from '../services/storage';
+import { logTeacherActivity } from '../services/activityLogger';
 import { User } from '../types/auth';
 import { safeFetchJson, buildClientFallbackExam } from '../utils/safeFetchJson';
 import { formatExamCreatedAt } from '../utils/dateFormatter';
@@ -189,6 +190,7 @@ export const ExamGeneratorAI: React.FC<ExamGeneratorAIProps> = ({ onExamCreated,
           difficultyDistribution: difficultyDist,
           customNotes,
           examTitle: examTitle.trim(),
+          userId: currentUser?.id,
         }),
       });
 
@@ -879,6 +881,11 @@ export const ExamGeneratorAI: React.FC<ExamGeneratorAIProps> = ({ onExamCreated,
                         isPublic: false,
                       };
                       storageService.addExam(examWithAuthor);
+                      logTeacherActivity(
+                        currentUser,
+                        'exam_share',
+                        `Mở giao bài (Link/QR): "${examWithAuthor.title}"`
+                      );
                       setShowShareModal(true);
                     }}
                     className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-colors"

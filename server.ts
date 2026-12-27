@@ -1561,6 +1561,16 @@ TRẢ VỀ KẾT QUẢ DƯỚI DẠNG JSON DUY NHẤT:
       examData.title = trimmedExamTitle;
     }
 
+    const reqUserId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    if (reqUserId) {
+      touchUserActivity(reqUserId, { incrementExam: true });
+      appendActivityLog(
+        reqUserId,
+        'exam_generate',
+        `Tạo đề AI: "${examData?.title || trimmedExamTitle || 'Đề thi mới'}" (${subjectName} - Lớp ${grade})`
+      );
+    }
+
     return res.json({
       success: true,
       data: examData,
@@ -1570,6 +1580,15 @@ TRẢ VỀ KẾT QUẢ DƯỚI DẠNG JSON DUY NHẤT:
     const trimmedExamTitle = typeof req.body?.examTitle === 'string' ? req.body.examTitle.trim() : '';
     if (trimmedExamTitle) {
       fallbackExam.title = trimmedExamTitle;
+    }
+    const reqUserId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    if (reqUserId) {
+      touchUserActivity(reqUserId, { incrementExam: true });
+      appendActivityLog(
+        reqUserId,
+        'exam_generate',
+        `Tạo đề ôn tập: "${fallbackExam.title}" (${req.body?.subjectName || req.body?.subjectId || ''} - Lớp ${req.body?.grade || 12})`
+      );
     }
     return res.json({
       success: true,
@@ -2452,6 +2471,15 @@ Tạo 3-4 ý objectives, 3-5 mục keyPoints, 1 mindMap (center ngắn gọn + 4
         })),
     };
 
+    const reqUserId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
+    if (reqUserId) {
+      appendActivityLog(
+        reqUserId,
+        'theory_generate',
+        `Tạo tóm tắt lý thuyết: "${lessonTitle}" (${subjectName} - Lớp ${grade})`
+      );
+    }
+
     return res.json({
       success: true,
       data: normalized,
@@ -2475,11 +2503,62 @@ Tạo 3-4 ý objectives, 3-5 mục keyPoints, 1 mindMap (center ngắn gọn + 4
 const DATA_DIR = path.join(os.tmpdir(), 'onthi_thpt_shared_data');
 const SHARED_STORE_PATH = path.join(DATA_DIR, 'shared_store.json');
 
+interface UserActivityRecord {
+  userId: string;
+  totalActiveSeconds: number;
+  lastLoginAt?: string;
+  lastSeenAt?: string;
+  aiExamsGenerated: number;
+  sessionsCount: number;
+}
+
+type ActivityActionType =
+  | 'login'
+  | 'logout'
+  | 'exam_generate'
+  | 'exam_save'
+  | 'exam_share'
+  | 'exam_delete'
+  | 'exam_rename'
+  | 'theory_generate'
+  | 'password_change'
+  | 'tab_visit';
+
+const ALLOWED_ACTIVITY_ACTIONS: ReadonlySet<string> = new Set<ActivityActionType>([
+  'login',
+  'logout',
+  'exam_generate',
+  'exam_save',
+  'exam_share',
+  'exam_delete',
+  'exam_rename',
+  'theory_generate',
+  'password_change',
+  'tab_visit',
+]);
+
+interface ActivityLogEntry {
+  id: string;
+  userId: string;
+  username: string;
+  userName: string;
+  role: string;
+  subjectId?: string;
+  action: ActivityActionType;
+  detail: string;
+  createdAt: string;
+}
+
 interface SharedStoreData {
   exams: any[];
   submissions: any[];
   users: any[];
+  activity: Record<string, UserActivityRecord>;
+  activityLogs: ActivityLogEntry[];
 }
+
+const ONLINE_THRESHOLD_MS = 2 * 60 * 1000; // Consider account online if active within last 2 minutes
+const MAX_ACTIVITY_LOGS = 500;
 
 function ensureInitialUsers(usersList: any[]): any[] {
   const valid = Array.isArray(usersList)
@@ -2517,6 +2596,8 @@ function loadSharedStore(): SharedStoreData {
         exams: Array.isArray(parsed.exams) ? parsed.exams : [...SAMPLE_EXAMS],
         submissions: Array.isArray(parsed.submissions) ? parsed.submissions : [...INITIAL_SAMPLE_SUBMISSIONS],
         users: ensureInitialUsers(parsed.users),
+        activity: parsed.activity && typeof parsed.activity === 'object' ? parsed.activity : {},
+        activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
       };
     }
   } catch (err) {
@@ -2526,6 +2607,8 @@ function loadSharedStore(): SharedStoreData {
     exams: [...SAMPLE_EXAMS],
     submissions: [...INITIAL_SAMPLE_SUBMISSIONS],
     users: INITIAL_USERS.map((u) => ({ ...u })),
+    activity: {},
+    activityLogs: [],
   };
 }
 
@@ -2540,6 +2623,96 @@ function saveSharedStore() {
   } catch (err) {
     console.warn('Warning saving shared_store.json:', err);
   }
+}
+
+function touchUserActivity(
+  userId: string,
+  options: { isLogin?: boolean; addSeconds?: number; incrementExam?: boolean } = {}
+): UserActivityRecord | null {
+  const cleanId = String(userId || '').trim();
+  if (!cleanId) return null;
+  if (!sharedStore.users.some((u) => u.id === cleanId)) return null;
+
+  const nowIso = new Date().toISOString();
+  if (!sharedStore.activity || typeof sharedStore.activity !== 'object') {
+    sharedStore.activity = {};
+  }
+
+  const prev = sharedStore.activity[cleanId] || {
+    userId: cleanId,
+    totalActiveSeconds: 0,
+    aiExamsGenerated: 0,
+    sessionsCount: 0,
+  };
+
+  const clampedSeconds =
+    typeof options.addSeconds === 'number' && Number.isFinite(options.addSeconds)
+      ? Math.max(0, Math.min(120, Math.round(options.addSeconds)))
+      : 0;
+
+  const next: UserActivityRecord = {
+    ...prev,
+    userId: cleanId,
+    lastSeenAt: nowIso,
+    lastLoginAt: options.isLogin ? nowIso : prev.lastLoginAt || nowIso,
+    sessionsCount: (prev.sessionsCount || 0) + (options.isLogin ? 1 : 0),
+    totalActiveSeconds: (prev.totalActiveSeconds || 0) + clampedSeconds,
+    aiExamsGenerated: (prev.aiExamsGenerated || 0) + (options.incrementExam ? 1 : 0),
+  };
+
+  sharedStore.activity[cleanId] = next;
+  saveSharedStore();
+  return next;
+}
+
+function appendActivityLog(
+  userId: string,
+  action: ActivityActionType,
+  detail: string
+): ActivityLogEntry | null {
+  const cleanId = String(userId || '').trim();
+  if (!cleanId || !ALLOWED_ACTIVITY_ACTIONS.has(action)) return null;
+  const user = sharedStore.users.find((u) => u.id === cleanId);
+  if (!user) return null;
+
+  // Record usage history specifically for teacher accounts
+  const role = user.role === 'admin' ? 'admin' : user.role === 'student' ? 'student' : 'teacher';
+  if (role !== 'teacher') return null;
+
+  const cleanDetail = String(detail || '').trim().slice(0, 300);
+  if (!Array.isArray(sharedStore.activityLogs)) {
+    sharedStore.activityLogs = [];
+  }
+
+  // Deduplicate identical consecutive actions within 30s to prevent noisy rapid clicks
+  const nowMs = Date.now();
+  const recentDup = sharedStore.activityLogs.find(
+    (entry) =>
+      entry.userId === cleanId &&
+      entry.action === action &&
+      entry.detail === cleanDetail &&
+      nowMs - Date.parse(entry.createdAt) < 30_000
+  );
+  if (recentDup) return recentDup;
+
+  const entry: ActivityLogEntry = {
+    id: `log_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+    userId: user.id,
+    username: user.username,
+    userName: user.name,
+    role,
+    subjectId: user.subjectId || '',
+    action,
+    detail: cleanDetail,
+    createdAt: new Date(nowMs).toISOString(),
+  };
+
+  sharedStore.activityLogs.unshift(entry);
+  if (sharedStore.activityLogs.length > MAX_ACTIVITY_LOGS) {
+    sharedStore.activityLogs = sharedStore.activityLogs.slice(0, MAX_ACTIVITY_LOGS);
+  }
+  saveSharedStore();
+  return entry;
 }
 
 // GET /api/shared/exams - List all shared exams
@@ -2590,6 +2763,14 @@ app.post('/api/shared/exams', (req: Request, res: Response) => {
       sharedStore.exams.unshift(exam);
     }
     saveSharedStore();
+
+    if (exam.authorId) {
+      appendActivityLog(
+        String(exam.authorId),
+        existingIdx >= 0 ? 'exam_share' : 'exam_save',
+        `${existingIdx >= 0 ? 'Cập nhật / chia sẻ đề' : 'Lưu & chia sẻ đề'}: "${exam.title || 'Đề thi'}"`
+      );
+    }
 
     return res.json({
       success: true,
@@ -2709,6 +2890,9 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
         error: 'Mật khẩu không chính xác.',
       });
     }
+
+    touchUserActivity(found.id, { isLogin: true });
+    appendActivityLog(found.id, 'login', 'Đăng nhập vào hệ thống');
 
     const normalizedUser = {
       ...found,
@@ -2884,6 +3068,7 @@ app.post('/api/auth/change-password', (req: Request, res: Response) => {
       password: cleanNewPass,
     };
     saveSharedStore();
+    appendActivityLog(target.id, 'password_change', 'Đã đổi mật khẩu tài khoản');
 
     return res.json({
       success: true,
@@ -2932,6 +3117,132 @@ app.post('/api/auth/sync', (req: Request, res: Response) => {
     return res.status(500).json({
       success: false,
       error: err?.message || 'Lỗi đồng bộ danh sách tài khoản.',
+    });
+  }
+});
+
+// POST /api/admin/activity/heartbeat - Track user presence and accumulated active duration
+app.post('/api/admin/activity/heartbeat', (req: Request, res: Response) => {
+  try {
+    const userId = String(req.body?.userId || '').trim();
+    const activeSeconds = Number(req.body?.activeSeconds || 0);
+    if (!userId) {
+      return res.status(400).json({ success: false, error: 'Thiếu mã tài khoản.' });
+    }
+    const record = touchUserActivity(userId, { addSeconds: activeSeconds });
+    if (!record) {
+      return res.status(404).json({ success: false, error: 'Không tìm thấy tài khoản.' });
+    }
+    return res.json({ success: true, activity: record });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Lỗi cập nhật hoạt động.' });
+  }
+});
+
+// POST /api/admin/activity/log - Record teacher usage history event
+app.post('/api/admin/activity/log', (req: Request, res: Response) => {
+  try {
+    const userId = String(req.body?.userId || '').trim();
+    const action = String(req.body?.action || '').trim() as ActivityActionType;
+    const detail = String(req.body?.detail || '').trim();
+    if (!userId || !ALLOWED_ACTIVITY_ACTIONS.has(action)) {
+      return res.status(400).json({ success: false, error: 'Dữ liệu nhật ký không hợp lệ.' });
+    }
+    const entry = appendActivityLog(userId, action, detail);
+    return res.json({ success: true, entry });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || 'Lỗi ghi nhật ký.' });
+  }
+});
+
+// GET /api/admin/stats - Admin-only account activity, exam creation, and teacher usage history statistics
+app.get('/api/admin/stats', (req: Request, res: Response) => {
+  try {
+    const requesterId = String(req.query.requesterId || '').trim();
+    const requester = sharedStore.users.find((u) => u.id === requesterId);
+    if (!requester || requester.role !== 'admin') {
+      return res.status(403).json({
+        success: false,
+        error: 'Chỉ tài khoản Quản trị viên mới được xem thống kê hệ thống.',
+      });
+    }
+
+    const nowMs = Date.now();
+    const activityMap = sharedStore.activity || {};
+    const teacherLogs = (sharedStore.activityLogs || [])
+      .filter((entry) => entry && entry.role === 'teacher')
+      .slice(0, 300);
+
+    const logsCountByUser: Record<string, number> = {};
+    for (const entry of teacherLogs) {
+      logsCountByUser[entry.userId] = (logsCountByUser[entry.userId] || 0) + 1;
+    }
+
+    // Count saved exams by authorId on server store
+    const savedByAuthor: Record<string, number> = {};
+    for (const exam of sharedStore.exams || []) {
+      const aid = String(exam?.authorId || '').trim();
+      if (aid) {
+        savedByAuthor[aid] = (savedByAuthor[aid] || 0) + 1;
+      }
+    }
+
+    const accounts = sharedStore.users.map((u) => {
+      const act = activityMap[u.id];
+      const lastSeenMs = act?.lastSeenAt ? Date.parse(act.lastSeenAt) : 0;
+      const isOnline =
+        u.status !== 'locked' && lastSeenMs > 0 && nowMs - lastSeenMs <= ONLINE_THRESHOLD_MS;
+      const savedExamsCount = savedByAuthor[u.id] || 0;
+      const aiExamsGenerated = act?.aiExamsGenerated || 0;
+      const totalExamsCreated = Math.max(savedExamsCount, aiExamsGenerated);
+
+      return {
+        id: u.id,
+        username: u.username,
+        name: u.name,
+        email: u.email || '',
+        role: u.role === 'admin' ? 'admin' : u.role === 'student' ? 'student' : 'teacher',
+        status: u.status === 'locked' ? 'locked' : 'active',
+        subjectId: u.subjectId || '',
+        school: u.school || '',
+        isOnline,
+        lastLoginAt: act?.lastLoginAt || null,
+        lastSeenAt: act?.lastSeenAt || null,
+        totalActiveSeconds: act?.totalActiveSeconds || 0,
+        sessionsCount: act?.sessionsCount || 0,
+        savedExamsCount,
+        aiExamsGenerated,
+        totalExamsCreated,
+        logsCount: logsCountByUser[u.id] || 0,
+      };
+    });
+
+    const accountsTotalExams = accounts.reduce((sum, a) => sum + a.totalExamsCreated, 0);
+    const totalSavedExams = (sharedStore.exams || []).length;
+    const summary = {
+      totalAccounts: accounts.length,
+      enabledAccounts: accounts.filter((a) => a.status === 'active').length,
+      lockedAccounts: accounts.filter((a) => a.status === 'locked').length,
+      onlineAccounts: accounts.filter((a) => a.isOnline).length,
+      totalActiveSeconds: accounts.reduce((sum, a) => sum + a.totalActiveSeconds, 0),
+      totalSavedExams,
+      totalAiGeneratedExams: accounts.reduce((sum, a) => sum + a.aiExamsGenerated, 0),
+      totalExamsCreated: Math.max(accountsTotalExams, totalSavedExams),
+      totalTeacherLogs: teacherLogs.length,
+    };
+
+    return res.json({
+      success: true,
+      serverTime: new Date(nowMs).toISOString(),
+      onlineThresholdSeconds: Math.round(ONLINE_THRESHOLD_MS / 1000),
+      summary,
+      accounts,
+      teacherLogs,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Không thể tải dữ liệu thống kê.',
     });
   }
 });
