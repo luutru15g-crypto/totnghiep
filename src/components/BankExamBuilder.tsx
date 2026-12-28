@@ -26,6 +26,7 @@ import { Question, SubjectId, Exam, DifficultyLevel, MatrixRowConfig, ExamSubmis
 import { SUBJECTS, DIFFICULTY_LABELS } from '../data/subjects';
 import { FALLBACK_TIN_HOC_EXAM } from '../data/fallbackTinHocExam';
 import { MathRenderer } from './MathRenderer';
+import { TrueFalseExplanationList } from './TrueFalseExplanationList';
 import { MoETExamHeader, MoETAnswerKeyTable } from './MoETExamHeader';
 import { MoETExamMatrixTable } from './MoETExamMatrixTable';
 import { ExamExportButtons } from './ExamExportButtons';
@@ -1724,10 +1725,17 @@ export const BankExamBuilder: React.FC<BankExamBuilderProps> = ({
                       </div>
                     )}
 
-                    {q.explanation && (
-                      <div className="text-xs text-slate-500 pt-1 border-t border-slate-100">
-                        <span className="font-semibold text-slate-700">Lời giải chi tiết: </span>
-                        <MathRenderer content={q.explanation} inline />
+                    {(q.explanation || (q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0)) && (
+                      <div className="text-xs text-slate-600 pt-2 border-t border-slate-100 space-y-1">
+                        {q.explanation && (
+                          <div>
+                            <span className="font-semibold text-slate-700">Lời giải chi tiết: </span>
+                            <MathRenderer content={q.explanation} inline />
+                          </div>
+                        )}
+                        {q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0 && (
+                          <TrueFalseExplanationList subQuestions={q.subQuestions} compact />
+                        )}
                       </div>
                     )}
                   </div>

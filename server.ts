@@ -919,7 +919,7 @@ ${JSON.stringify(payload, null, 2)}
 
 QUY TẮC TRẢ VỀ:
 1. Với "multiple_choice": Chọn index 0, 1, 2 hoặc 3 tương ứng A, B, C, D vào "correctAnswer". Không tự ý chọn 0 nếu đáp án đúng nằm ở B/C/D!
-2. Với "true_false": Đánh giá độc lập từng ý a, b, c, d trong "subResults" gồm { "label": "a", "isCorrect": true/false, "explanation": "..." }.
+2. Với "true_false": Đánh giá độc lập từng ý a, b, c, d trong "subResults" gồm { "label": "a", "isCorrect": true/false, "explanation": "..." }. BẮT BUỘC giải thích rõ: nếu isCorrect = true phải nêu TẠI SAO nhận định đó ĐÚNG (dẫn chứng kiến thức/công thức/SGK KNTT); nếu isCorrect = false phải nêu TẠI SAO nhận định đó SAI (chỉ rõ chỗ sai và sửa lại nội dung đúng).
 3. Với "short_answer": Trả về giá trị số hoặc cụm từ ngắn chuẩn xác trong "correctAnswer" (ví dụ: "12.5" hoặc "42").
 4. Với mọi câu hỏi, trả về thêm "topic" ngắn gọn khớp chủ đề SGK KNTT (nếu xác định được) và "explanation" giải thích rõ TẠI SAO phương án/đáp án đó là đúng (bám sát kiến thức SGK KNTT), bắt đầu bằng "AI tự động phân tích đề: ...".
 
@@ -930,7 +930,7 @@ TRẢ VỀ MẢNG JSON THEO ĐÚNG MẪU:
     "correctAnswer": 2,
     "topic": "Tên chủ đề SGK KNTT",
     "explanation": "AI tự động phân tích đề: ...",
-    "subResults": [{ "label": "a", "isCorrect": true, "explanation": "..." }]
+    "subResults": [{ "label": "a", "isCorrect": true, "explanation": "Đúng vì... (nêu rõ căn cứ SGK/công thức). Nếu sai: Sai vì..., chỗ sai là... và nội dung đúng phải là..." }]
   }
 ]`;
 
@@ -1315,10 +1315,10 @@ TRẢ VỀ KẾT QUẢ DƯỚI DẠNG JSON DUY NHẤT:
       "topic": "Tin học 12: Chủ đề 7 - Ứng dụng tin học.",
       "content": "Một học sinh thiết kế trang web giới thiệu câu lạc bộ trường học bằng HTML5 và CSS. Xét tính đúng/sai của các khẳng định sau:",
       "subQuestions": [
-        {"id": "a", "label": "a", "content": "Thẻ <th> dùng để tạo ô tiêu đề trong hàng của bảng", "isCorrect": true, "explanation": "Đúng theo SGK Tin học 12"},
-        {"id": "b", "label": "b", "content": "Thuộc tính rowspan dùng để gộp các ô trên cùng hàng", "isCorrect": false, "explanation": "Sai, rowspan gộp hàng theo cột dọc"},
-        {"id": "c", "label": "c", "content": "Bộ chọn ID có độ ưu tiên cao hơn hẳn bộ chọn Class", "isCorrect": true, "explanation": "Đúng, ID có trọng số 100 > Class 10"},
-        {"id": "d", "label": "d", "content": "Từ khóa !important mang mức ưu tiên hiển thị cao nhất", "isCorrect": true, "explanation": "Đúng theo chuẩn CSS"}
+        {"id": "a", "label": "a", "content": "Thẻ <th> dùng để tạo ô tiêu đề trong hàng của bảng", "isCorrect": true, "explanation": "Đúng vì trong HTML5, thẻ <th> (table header) mặc định định nghĩa ô tiêu đề (in đậm và căn giữa) cho hàng/cột của bảng theo SGK Tin học 12."},
+        {"id": "b", "label": "b", "content": "Thuộc tính rowspan dùng để gộp các ô trên cùng hàng", "isCorrect": false, "explanation": "Sai vì rowspan dùng để gộp ô theo nhiều hàng (chiều dọc); muốn gộp các ô trên cùng một hàng (chiều ngang) phải dùng thuộc tính colspan."},
+        {"id": "c", "label": "c", "content": "Bộ chọn ID có độ ưu tiên cao hơn hẳn bộ chọn Class", "isCorrect": true, "explanation": "Đúng vì trong CSS specificity, bộ chọn ID (#) có trọng số 100, lớn hơn hẳn bộ chọn Class (.) có trọng số 10."},
+        {"id": "d", "label": "d", "content": "Từ khóa !important mang mức ưu tiên hiển thị cao nhất", "isCorrect": true, "explanation": "Đúng vì theo chuẩn CSS, khai báo có !important ghi đè các bộ chọn thông thường (ID, Class, phần tử)."}
       ],
       "explanation": "Theo SGK Tin học 12 - Kết Nối Tri Thức (Chủ đề F)."
     }
@@ -1362,7 +1362,7 @@ ${customNotes ? `Ghi chú riêng: ${customNotes}` : ''}
 Hãy biên soạn nhanh một cụm câu hỏi mới chất lượng cao gồm: ${aiSampleMcCount} câu 'multiple_choice' (Phần I)${aiSampleTfCount > 0 ? `, ${aiSampleTfCount} câu 'true_false' có ngữ cảnh thực tế và 4 ý a, b, c, d (Phần II)` : ''}${aiSampleSaCount > 0 ? `, và ${aiSampleSaCount} câu 'short_answer' điền số (Phần III)` : ''} để hệ thống hoàn thiện đề thi chuẩn (${numPart1 + numPart2 + numPart3} câu).
 QUY TẮC BẮT BUỘC:
 - Sử dụng đúng 100% thuật ngữ, danh pháp và kiến thức chuẩn trong bộ sách giáo khoa "Kết Nối Tri Thức Với Cuộc Sống". Tuyệt đối không dùng thuật ngữ CT 2006 cũ.
-- Phương án A, B, C, D PHẢI có độ dài kí tự tương đồng nhau (chênh lệch tối đa 30-40%, cùng cấu trúc ngữ pháp); câu hỏi trắc nghiệm ('multiple_choice') TUYỆT ĐỐI KHÔNG kết thúc bằng các chữ "là gì", "thế nào" (kể cả có dấu ?); câu Đúng/Sai mở đầu trực tiếp bằng tình huống thực tế (không ghi nhãn "Tình huống dẫn dắt:"); lời giải ngắn gọn 1-2 câu súc tích ghi rõ "Theo SGK ${subjectName} ${grade} – Kết nối tri thức (Chương/Bài ...): ...".${subjectId === 'hoahoc' ? '\n- ĐẶC BIỆT MÔN HÓA HỌC: Mọi công thức hoá học, ion, phức chất và phương trình phản ứng trong content, options, subQuestions và explanation PHẢI dùng cú pháp $\\\\ce{...}$ chuẩn mhchem (escape dấu \\\\ kép hợp lệ trong JSON), ví dụ: "$\\\\ce{CH3COOC2H5 + NaOH ->[t^\\\\circ] CH3COONa + C2H5OH}$", "$\\\\ce{Cu(OH)2 v}$", "$\\\\ce{CO2 ^}$", "$\\\\ce{[Cu(NH3)4]^2+}$".' : ''}
+- Phương án A, B, C, D PHẢI có độ dài kí tự tương đồng nhau (chênh lệch tối đa 30-40%, cùng cấu trúc ngữ pháp); câu hỏi trắc nghiệm ('multiple_choice') TUYỆT ĐỐI KHÔNG kết thúc bằng các chữ "là gì", "thế nào" (kể cả có dấu ?); câu Đúng/Sai mở đầu trực tiếp bằng tình huống thực tế (không ghi nhãn "Tình huống dẫn dắt:"); lời giải ngắn gọn 1-2 câu súc tích ghi rõ "Theo SGK ${subjectName} ${grade} – Kết nối tri thức (Chương/Bài ...): ...". ĐẶC BIỆT với mọi câu 'true_false', trường "explanation" của TỪNG ý a, b, c, d BẮT BUỘC giải thích cụ thể TẠI SAO nhận định đó ĐÚNG (nếu isCorrect = true: nêu căn cứ SGK/công thức/tính toán) hoặc TẠI SAO nhận định đó SAI (nếu isCorrect = false: chỉ rõ điểm sai và sửa lại cho đúng).${subjectId === 'hoahoc' ? '\n- ĐẶC BIỆT MÔN HÓA HỌC: Mọi công thức hoá học, ion, phức chất và phương trình phản ứng trong content, options, subQuestions và explanation PHẢI dùng cú pháp $\\\\ce{...}$ chuẩn mhchem (escape dấu \\\\ kép hợp lệ trong JSON), ví dụ: "$\\\\ce{CH3COOC2H5 + NaOH ->[t^\\\\circ] CH3COONa + C2H5OH}$", "$\\\\ce{Cu(OH)2 v}$", "$\\\\ce{CO2 ^}$", "$\\\\ce{[Cu(NH3)4]^2+}$".' : ''}
 
 TRẢ VỀ KẾT QUẢ DƯỚI DẠNG JSON DUY NHẤT:
 {
@@ -1390,10 +1390,10 @@ TRẢ VỀ KẾT QUẢ DƯỚI DẠNG JSON DUY NHẤT:
       "topic": "Tên chủ đề trong SGK Kết Nối Tri Thức",
       "content": "Nội dung tình huống thực tiễn/bài toán... Xét tính đúng sai của các khẳng định sau:",
       "subQuestions": [
-        {"id": "a", "label": "a", "content": "Phát biểu a", "isCorrect": true, "explanation": "Giải thích ngắn gọn"},
-        {"id": "b", "label": "b", "content": "Phát biểu b", "isCorrect": false, "explanation": "Giải thích ngắn gọn"},
-        {"id": "c", "label": "c", "content": "Phát biểu c", "isCorrect": true, "explanation": "Giải thích ngắn gọn"},
-        {"id": "d", "label": "d", "content": "Phát biểu d", "isCorrect": false, "explanation": "Giải thích ngắn gọn"}
+        {"id": "a", "label": "a", "content": "Phát biểu a", "isCorrect": true, "explanation": "Đúng vì... (nêu rõ căn cứ SGK/công thức/tính toán chứng minh nhận định đúng)"},
+        {"id": "b", "label": "b", "content": "Phát biểu b", "isCorrect": false, "explanation": "Sai vì... (chỉ rõ chỗ sai và sửa lại nội dung đúng)"},
+        {"id": "c", "label": "c", "content": "Phát biểu c", "isCorrect": true, "explanation": "Đúng vì... (nêu rõ căn cứ SGK/công thức/tính toán chứng minh nhận định đúng)"},
+        {"id": "d", "label": "d", "content": "Phát biểu d", "isCorrect": false, "explanation": "Sai vì... (chỉ rõ chỗ sai và sửa lại nội dung đúng)"}
       ],
       "explanation": "Theo SGK ${subjectName} 12 - Kết Nối Tri Thức..."
     }` : ''}${numPart3 > 0 ? `,
@@ -1627,7 +1627,7 @@ Hãy tạo ${count} câu hỏi chất lượng cao thuộc:
 
 QUY TẮC KHẢO THÍ BẮT BUỘC:
 - Nếu dạng câu hỏi là 'multiple_choice': BẮT BUỘC 4 phương án A, B, C, D phải có ĐỘ DÀI KÍ TỰ TƯƠNG ĐỒNG NHAU (chênh lệch độ dài giữa phương án dài nhất và ngắn nhất không quá 1,4 lần), cùng cấu trúc ngữ pháp đồng nhất, tuyệt đối không để phương án đúng dài hoặc ngắn vượt trội; TUYỆT ĐỐI KHÔNG được kết thúc câu hỏi bằng các chữ "là gì", "thế nào" (hãy dùng "... nào sau đây?", "Phát biểu nào sau đây đúng...", "... là:").
-- Nếu dạng câu hỏi là 'true_false': BẮT BUỘC phải có MỘT TÌNH HUỐNG/NGỮ CẢNH THỰC TẾ chuẩn kiến thức SGK Kết Nối Tri Thức trước khi đưa ra 4 nhận định a, b, c, d. LƯU Ý: Mở đầu trực tiếp bằng nội dung tình huống, TUYỆT ĐỐI KHÔNG thêm dòng chữ "Tình huống dẫn dắt:".
+- Nếu dạng câu hỏi là 'true_false': BẮT BUỘC phải có MỘT TÌNH HUỐNG/NGỮ CẢNH THỰC TẾ chuẩn kiến thức SGK Kết Nối Tri Thức trước khi đưa ra 4 nhận định a, b, c, d. LƯU Ý: Mở đầu trực tiếp bằng nội dung tình huống, TUYỆT ĐỐI KHÔNG thêm dòng chữ "Tình huống dẫn dắt:". Với TỪNG ý a, b, c, d, trường "explanation" BẮT BUỘC nêu rõ TẠI SAO nhận định đó ĐÚNG (dẫn chứng SGK/công thức) hoặc TẠI SAO nhận định đó SAI (chỉ rõ chỗ sai và sửa lại đúng).
 - Bám sát 100% nội dung và yêu cầu cần đạt của bộ sách giáo khoa "Kết Nối Tri Thức Với Cuộc Sống", TUYỆT ĐỐI KHÔNG dùng thuật ngữ CT 2006 cũ. Trong phần "explanation" phải chỉ rõ Chương/Bài căn cứ theo SGK Kết Nối Tri Thức.
 
 Yêu cầu định dạng JSON trả về:
@@ -1642,7 +1642,7 @@ Mảng JSON danh sách câu hỏi:
     "difficulty": "${difficulty}",
     "content": "Nội dung câu hỏi...",
     ${questionType === 'multiple_choice' ? '"options": ["A. ...", "B. ...", "C. ...", "D. ..."], "correctAnswer": 0,' : ''}
-    ${questionType === 'true_false' ? '"subQuestions": [{"id": "a", "label": "a", "content": "Khẳng định 1", "isCorrect": true, "explanation": "Giải thích"}, {"id": "b", "label": "b", "content": "Khẳng định 2", "isCorrect": false, "explanation": "Giải thích"}, {"id": "c", "label": "c", "content": "Khẳng định 3", "isCorrect": true, "explanation": "Giải thích"}, {"id": "d", "label": "d", "content": "Khẳng định 4", "isCorrect": false, "explanation": "Giải thích"}],' : ''}
+    ${questionType === 'true_false' ? '"subQuestions": [{"id": "a", "label": "a", "content": "Khẳng định 1", "isCorrect": true, "explanation": "Đúng vì... (căn cứ SGK/công thức)"}, {"id": "b", "label": "b", "content": "Khẳng định 2", "isCorrect": false, "explanation": "Sai vì... (chỉ rõ điểm sai và sửa lại đúng)"}, {"id": "c", "label": "c", "content": "Khẳng định 3", "isCorrect": true, "explanation": "Đúng vì... (căn cứ SGK/công thức)"}, {"id": "d", "label": "d", "content": "Khẳng định 4", "isCorrect": false, "explanation": "Sai vì... (chỉ rõ điểm sai và sửa lại đúng)"}],' : ''}
     ${questionType === 'short_answer' ? '"correctAnswer": "42",' : ''}
     "explanation": "Theo SGK ${subjectName} 12 (Kết Nối Tri Thức): Lời giải chi tiết từng bước..."
   }

@@ -32,6 +32,7 @@ import {
 } from '../data/knttCurriculum';
 import { CurriculumTopicSelector } from './CurriculumTopicSelector';
 import { MathRenderer } from './MathRenderer';
+import { TrueFalseExplanationList } from './TrueFalseExplanationList';
 import { MoETExamHeader, MoETAnswerKeyTable } from './MoETExamHeader';
 import { MoETExamMatrixTable } from './MoETExamMatrixTable';
 import { ExamExportButtons } from './ExamExportButtons';
@@ -1135,15 +1136,18 @@ export const ExamGeneratorAI: React.FC<ExamGeneratorAIProps> = ({ onExamCreated,
                     )}
 
                     {/* Explanation Collapsible / Visible (hidden for students before submission) */}
-                    {!isStudent && q.explanation && (
+                    {!isStudent && (q.explanation || (q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0)) && (
                       <div className="pt-2 border-t border-slate-100">
                         <details className="text-xs group">
                           <summary className="font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer flex items-center gap-1.5 select-none">
                             <HelpCircle className="w-3.5 h-3.5" />
                             <span>Xem Lời Giải Chi Tiết</span>
                           </summary>
-                          <div className="mt-2 p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-700 leading-relaxed font-sans">
-                            <MathRenderer content={q.explanation} />
+                          <div className="mt-2 p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-700 leading-relaxed font-sans space-y-1.5">
+                            {q.explanation && <MathRenderer content={q.explanation} />}
+                            {q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0 && (
+                              <TrueFalseExplanationList subQuestions={q.subQuestions} compact />
+                            )}
                           </div>
                         </details>
                       </div>

@@ -33,6 +33,7 @@ import { Question, SubjectId, QuestionType, DifficultyLevel, QuestionValidation 
 import { User } from '../types/auth';
 import { SUBJECTS, DIFFICULTY_LABELS, QUESTION_TYPE_LABELS } from '../data/subjects';
 import { MathRenderer } from './MathRenderer';
+import { TrueFalseExplanationList } from './TrueFalseExplanationList';
 import { validateQuestion, validateQuestionsBatch, getValidationSummary, hasForbiddenMultipleChoiceEnding } from '../utils/questionValidator';
 import { safeFetchJson, buildClientFallbackQuestions } from '../utils/safeFetchJson';
 
@@ -1326,10 +1327,17 @@ export const QuestionBankManager: React.FC<QuestionBankManagerProps> = ({
                 )}
 
                 {/* Explanation */}
-                {q.explanation && (
-                  <div className="text-xs text-slate-500 pt-1 border-t border-slate-100">
-                    <span className="font-semibold text-slate-700">Lời giải: </span>
-                    <MathRenderer content={q.explanation} inline />
+                {(q.explanation || (q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0)) && (
+                  <div className="text-xs text-slate-600 pt-2 border-t border-slate-100 space-y-1">
+                    {q.explanation && (
+                      <div>
+                        <span className="font-semibold text-slate-700">Lời giải: </span>
+                        <MathRenderer content={q.explanation} inline />
+                      </div>
+                    )}
+                    {q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0 && (
+                      <TrueFalseExplanationList subQuestions={q.subQuestions} compact />
+                    )}
                   </div>
                 )}
               </div>
@@ -2382,9 +2390,16 @@ b) Đạo hàm luôn dương. (Sai)`}
                             )}
 
                             {/* Explanation */}
-                            {q.explanation && (
-                              <div className="text-[11px] text-slate-500 bg-white p-2 rounded-lg border border-slate-100">
-                                <strong>Lời giải:</strong> <MathRenderer content={q.explanation} inline />
+                            {(q.explanation || (q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0)) && (
+                              <div className="text-[11px] text-slate-600 bg-white p-2 rounded-lg border border-slate-100 space-y-1">
+                                {q.explanation && (
+                                  <div>
+                                    <strong>Lời giải:</strong> <MathRenderer content={q.explanation} inline />
+                                  </div>
+                                )}
+                                {q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0 && (
+                                  <TrueFalseExplanationList subQuestions={q.subQuestions} compact />
+                                )}
                               </div>
                             )}
                           </div>

@@ -17,6 +17,7 @@ import {
 import { Exam, ExamSubmission, Question } from '../types/exam';
 import { DIFFICULTY_LABELS } from '../data/subjects';
 import { MathRenderer } from './MathRenderer';
+import { TrueFalseExplanationList } from './TrueFalseExplanationList';
 import { ExamStatisticsModal } from './ExamStatisticsModal';
 
 interface ExamResultViewProps {
@@ -473,12 +474,17 @@ export const ExamResultView: React.FC<ExamResultViewProps> = ({
                 )}
 
                 {/* Official Explanation */}
-                {q.explanation && (
-                  <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1">
+                {(q.explanation || (q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0)) && (
+                  <div className="p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1.5">
                     <span className="font-bold text-slate-900">Hướng dẫn giải chi tiết:</span>
-                    <div className="mt-1 leading-relaxed">
-                      <MathRenderer content={q.explanation} />
-                    </div>
+                    {q.explanation && (
+                      <div className="mt-1 leading-relaxed">
+                        <MathRenderer content={q.explanation} />
+                      </div>
+                    )}
+                    {q.type === 'true_false' && q.subQuestions && q.subQuestions.length > 0 && (
+                      <TrueFalseExplanationList subQuestions={q.subQuestions} />
+                    )}
                   </div>
                 )}
               </div>

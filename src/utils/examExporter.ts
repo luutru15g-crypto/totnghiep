@@ -17,6 +17,26 @@ function cleanLatexForWord(text: string): string {
   return cleanChemistryAndLatexForWord(text);
 }
 
+function cleanSubExplanationForExport(raw: string | undefined, isCorrect: boolean): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) {
+    return isCorrect
+      ? 'Nhận định này đúng theo nội dung kiến thức SGK Kết nối tri thức.'
+      : 'Nhận định này sai; cần đối chiếu lại kiến thức SGK Kết nối tri thức (xem hướng dẫn chung).';
+  }
+  const cleaned = trimmed
+    .replace(/^(?:AI tự động phân tích đề:\s*)?(?:Đúng|ĐÚNG|Sai|SAI)\s*[,:.\-–—]\s+/, '')
+    .trim();
+  return cleaned || trimmed;
+}
+
+function hasQuestionExplanation(q: Exam['questions'][number]): boolean {
+  return Boolean(
+    (q.explanation || '').trim() ||
+      (q.type === 'true_false' && (q.subQuestions || []).length > 0)
+  );
+}
+
 function escapeXml(unsafe: string): string {
   return String(unsafe || '')
     .replace(/&/g, '&amp;')
@@ -1147,7 +1167,7 @@ export async function exportExamToDocx(
     }
 
     // Detailed explanations
-    if (includeExplanations && (exam.questions || []).some((q) => (q.explanation || '').trim())) {
+    if (includeExplanations && (exam.questions || []).some((q) => hasQuestionExplanation(q))) {
       bodyParts.push(
         wPara(wRun('HƯỚNG DẪN GIẢI CHI TIẾT', { bold: true, size: 22 }), {
           before: 120,
@@ -1157,16 +1177,45 @@ export async function exportExamToDocx(
         })
       );
       (exam.questions || []).forEach((q, idx) => {
+        if (!hasQuestionExplanation(q)) return;
+        const prefix = `Câu ${idx + 1}${q.topic ? ` (${q.topic})` : ''}: `;
         if ((q.explanation || '').trim()) {
           bodyParts.push(
             ...buildDocxContentBlocks(q.explanation!, {
-              prefixBold: `Câu ${idx + 1}${q.topic ? ` (${q.topic})` : ''}: `,
+              prefixBold: prefix,
               size: 20,
               align: 'both',
               before: 40,
-              after: 35,
+              after: q.type === 'true_false' && (q.subQuestions || []).length > 0 ? 15 : 35,
             })
           );
+        } else {
+          bodyParts.push(
+            wPara(wRun(`${prefix}Giải thích từng nhận định Đúng / Sai:`, { bold: true, size: 20 }), {
+              align: 'left',
+              before: 40,
+              after: 15,
+              keepNext: true,
+            })
+          );
+        }
+        if (q.type === 'true_false' && Array.isArray(q.subQuestions) && q.subQuestions.length > 0) {
+          q.subQuestions.forEach((sq, sqIdx) => {
+            const isTrue = Boolean(sq.isCorrect);
+            const lbl = (sq.label || String.fromCharCode(97 + sqIdx)).toLowerCase();
+            const reasonText = cleanSubExplanationForExport(sq.explanation, isTrue);
+            const reasonLabel = isTrue ? 'Vì sao đúng' : 'Vì sao sai';
+            bodyParts.push(
+              ...buildDocxContentBlocks(reasonText, {
+                prefixBold: `• Ý ${lbl}) ${isTrue ? 'ĐÚNG' : 'SAI'} — ${reasonLabel}: `,
+                size: 19,
+                align: 'both',
+                indentLeft: 280,
+                before: 12,
+                after: sqIdx === q.subQuestions!.length - 1 ? 35 : 12,
+              })
+            );
+          });
         }
       });
     }
@@ -1870,14 +1919,37 @@ async function renderExamCanvasFallbackPdf(
       drawTextBlock(line, { x: marginX + 18, width: maxW - 18, fontSize: 18, spaceAfter: 8 });
     }
 
-    if (includeExplanations) {
+    if (includeExplanations && (exam.questions || []).some((q) => hasQuestionExplanation(q))) {
       drawTextBlock('HƯỚNG DẪN GIẢI CHI TIẾT', { fontSize: 19, bold: true, spaceAfter: 6 });
       (exam.questions || []).forEach((q, idx) => {
+        if (!hasQuestionExplanation(q)) return;
         if ((q.explanation || '').trim()) {
           drawTextBlock(`Câu ${idx + 1}: ${cleanFormula(q.explanation!)}`, {
             fontSize: 17,
             color: '#1e293b',
-            spaceAfter: 4,
+            spaceAfter: q.type === 'true_false' && (q.subQuestions || []).length > 0 ? 2 : 4,
+          });
+        } else {
+          drawTextBlock(`Câu ${idx + 1}: Giải thích từng nhận định Đúng / Sai`, {
+            fontSize: 17,
+            bold: true,
+            color: '#1e293b',
+            spaceAfter: 2,
+          });
+        }
+        if (q.type === 'true_false' && Array.isArray(q.subQuestions) && q.subQuestions.length > 0) {
+          q.subQuestions.forEach((sq, sqIdx) => {
+            const isTrue = Boolean(sq.isCorrect);
+            const lbl = (sq.label || String.fromCharCode(97 + sqIdx)).toLowerCase();
+            const reasonText = cleanFormula(cleanSubExplanationForExport(sq.explanation, isTrue));
+            const reasonLabel = isTrue ? 'Vì sao đúng' : 'Vì sao sai';
+            drawTextBlock(`• Ý ${lbl}) ${isTrue ? 'ĐÚNG' : 'SAI'} — ${reasonLabel}: ${reasonText}`, {
+              x: marginX + 18,
+              width: maxW - 18,
+              fontSize: 16,
+              color: isTrue ? '#065f46' : '#9f1239',
+              spaceAfter: sqIdx === q.subQuestions!.length - 1 ? 5 : 2,
+            });
           });
         }
       });
@@ -2236,19 +2308,39 @@ export async function exportExamDataToPdf(
       });
     }
 
-    if (includeExplanations && (exam.questions || []).some((q) => (q.explanation || '').trim())) {
+    if (includeExplanations && (exam.questions || []).some((q) => hasQuestionExplanation(q))) {
       examBlocks.push({
         keepWithNext: true,
         html: `<div style="font-weight:700;font-size:12.5px;border-bottom:1px solid #94a3b8;padding-bottom:3px;margin:10px 0 6px;">HƯỚNG DẪN GIẢI CHI TIẾT</div>`,
       });
       (exam.questions || []).forEach((q, idx) => {
-        if ((q.explanation || '').trim()) {
-          examBlocks.push({
-            html: `<div style="margin:0 0 6px;font-size:11.8px;line-height:1.45;text-align:justify;">
-              <strong>Câu ${idx + 1}${q.topic ? ` (${escapeHtml(q.topic)})` : ''}:</strong> ${renderMathAndChemistryToHtml(q.explanation!)}
-            </div>`,
-          });
+        if (!hasQuestionExplanation(q)) return;
+        const headerHtml = (q.explanation || '').trim()
+          ? `<strong>Câu ${idx + 1}${q.topic ? ` (${escapeHtml(q.topic)})` : ''}:</strong> ${renderMathAndChemistryToHtml(q.explanation!)}`
+          : `<strong>Câu ${idx + 1}${q.topic ? ` (${escapeHtml(q.topic)})` : ''}:</strong> Giải thích từng nhận định Đúng / Sai:`;
+        let subHtml = '';
+        if (q.type === 'true_false' && Array.isArray(q.subQuestions) && q.subQuestions.length > 0) {
+          subHtml = q.subQuestions
+            .map((sq, sqIdx) => {
+              const isTrue = Boolean(sq.isCorrect);
+              const lbl = (sq.label || String.fromCharCode(97 + sqIdx)).toLowerCase();
+              const reasonText = cleanSubExplanationForExport(sq.explanation, isTrue);
+              const reasonLabel = isTrue ? 'Vì sao đúng' : 'Vì sao sai';
+              const bg = isTrue ? '#ecfdf5' : '#fff1f2';
+              const border = isTrue ? '#a7f3d0' : '#fecdd3';
+              const fg = isTrue ? '#065f46' : '#9f1239';
+              return `<div style="margin:3px 0 0 12px;padding:3px 7px;background:${bg};border:1px solid ${border};border-radius:4px;font-size:11.1px;line-height:1.4;color:#0f172a;text-align:justify;">
+                <strong style="color:${fg};">Ý ${escapeHtml(lbl)}) ${isTrue ? 'ĐÚNG' : 'SAI'} — ${reasonLabel}:</strong> ${renderMathAndChemistryToHtml(reasonText)}
+              </div>`;
+            })
+            .join('');
         }
+        examBlocks.push({
+          html: `<div style="margin:0 0 7px;font-size:11.8px;line-height:1.45;text-align:justify;">
+            <div>${headerHtml}</div>
+            ${subHtml}
+          </div>`,
+        });
       });
     }
   }
