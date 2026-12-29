@@ -21,8 +21,9 @@ import {
   Layers,
   X,
   Menu,
+  RotateCcw,
 } from 'lucide-react';
-import { SubjectId } from '../types/exam';
+import { SubjectId, SubQuestionItem } from '../types/exam';
 import { User } from '../types/auth';
 import { SUBJECTS } from '../data/subjects';
 import {
@@ -35,6 +36,7 @@ import {
   getTotalLessonsCount,
 } from '../data/knttCurriculum';
 import { MathRenderer } from './MathRenderer';
+import { TrueFalseExplanationList } from './TrueFalseExplanationList';
 import { TheoryMindMap, TheoryMindMapData } from './TheoryMindMap';
 import { safeFetchJson } from '../utils/safeFetchJson';
 
@@ -49,9 +51,12 @@ interface TheoryExample {
 }
 
 interface TheoryQuickCheck {
+  type?: 'multiple_choice' | 'true_false';
+  difficulty?: 'nhan_biet' | 'thong_hieu';
   question: string;
   options: string[];
   correctIndex: number;
+  subQuestions?: SubQuestionItem[];
   explanation: string;
 }
 
@@ -69,7 +74,7 @@ interface TheoryReviewViewProps {
   currentUser: User | null;
 }
 
-const STORAGE_CACHE_KEY = 'thpt_theory_cache_v1';
+const STORAGE_CACHE_KEY = 'thpt_theory_cache_v2';
 const STORAGE_PROGRESS_KEY = 'thpt_theory_progress_v1';
 const STORAGE_NOTES_KEY = 'thpt_theory_notes_v1';
 const STORAGE_PREFS_KEY = 'thpt_theory_prefs_v1';
@@ -128,6 +133,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
   const [isLoadingTheory, setIsLoadingTheory] = useState(false);
   const [theoryError, setTheoryError] = useState<string | null>(null);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [tfAnswers, setTfAnswers] = useState<Record<number, Record<string, boolean>>>({});
+  const [tfChecked, setTfChecked] = useState<Record<number, boolean>>({});
 
   const currentSubject = useMemo(
     () => SUBJECTS.find((s) => s.id === subjectId) || SUBJECTS[0],
@@ -206,6 +213,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
     }
     setTheoryError(null);
     setQuizAnswers({});
+    setTfAnswers({});
+    setTfChecked({});
   }, [subjectId, grade, allTopics]);
 
   // Ensure selectedLesson exists in current grade
@@ -231,6 +240,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
     setExpandedTopics((prev) => ({ ...prev, [topicId]: true }));
     setTheoryError(null);
     setQuizAnswers({});
+    setTfAnswers({});
+    setTfChecked({});
     setMobileMenuOpen(false);
   };
 
@@ -267,6 +278,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
     setIsLoadingTheory(true);
     setTheoryError(null);
     setQuizAnswers({});
+    setTfAnswers({});
+    setTfChecked({});
 
     const res = await safeFetchJson<{ success: boolean; data?: LessonTheoryData; error?: string }>(
       '/api/ai/generate-theory',
@@ -890,71 +903,270 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
                     )}
 
                     {/* 6. Quick Check Interactive Quiz */}
-                    {activeTheory.quickCheck.length > 0 && (
-                      <div className="space-y-3 pt-2 no-print">
-                        <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 uppercase tracking-wide">
-                          <HelpCircle className="w-4 h-4 text-rose-600" />
-                          <span>6. Tự kiểm tra nhanh ({activeTheory.quickCheck.length} câu)</span>
-                        </h3>
-                        <div className="space-y-3">
-                          {activeTheory.quickCheck.map((qc, qIdx) => {
-                            const chosen = quizAnswers[qIdx];
-                            const hasAnswered = chosen !== undefined;
-                            return (
-                              <div
-                                key={qIdx}
-                                className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3"
-                              >
-                                <div className="text-sm font-bold text-slate-900 leading-relaxed">
-                                  Câu {qIdx + 1}. <MathRenderer content={qc.question} inline />
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  {qc.options.map((opt, oIdx) => {
-                                    const letter = String.fromCharCode(65 + oIdx);
-                                    const isCorrectOpt = oIdx === qc.correctIndex;
-                                    const isChosen = chosen === oIdx;
+                    {activeTheory.quickCheck.length > 0 && (() => {
+                      const knowCount = activeTheory.quickCheck.filter(
+                        (q) => q.type !== 'true_false' && (q.difficulty || 'nhan_biet') === 'nhan_biet'
+                      ).length;
+                      const understandCount = activeTheory.quickCheck.filter(
+                        (q) => q.type !== 'true_false' && q.difficulty === 'thong_hieu'
+                      ).length;
+                      const tfCount = activeTheory.quickCheck.filter(
+                        (q) => q.type === 'true_false'
+                      ).length;
 
-                                    let styleClass =
-                                      'bg-white border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/50';
-                                    if (hasAnswered) {
-                                      if (isCorrectOpt) {
-                                        styleClass =
-                                          'bg-emerald-50 border-emerald-400 text-emerald-950 font-semibold';
-                                      } else if (isChosen) {
-                                        styleClass =
-                                          'bg-rose-50 border-rose-400 text-rose-950';
-                                      } else {
-                                        styleClass = 'bg-white border-slate-200 text-slate-500 opacity-75';
-                                      }
-                                    }
+                      const summaryParts: string[] = [];
+                      if (knowCount > 0) summaryParts.push(`${knowCount} Biết`);
+                      if (understandCount > 0) summaryParts.push(`${understandCount} Hiểu`);
+                      if (tfCount > 0) summaryParts.push(`${tfCount} Đúng/Sai`);
 
-                                    return (
-                                      <button
-                                        key={oIdx}
-                                        type="button"
-                                        onClick={() =>
-                                          setQuizAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))
-                                        }
-                                        className={`px-3 py-2 rounded-xl border text-left text-xs sm:text-sm transition-all flex items-start gap-2 ${styleClass}`}
-                                      >
-                                        <span className="font-extrabold shrink-0">{letter}.</span>
-                                        <MathRenderer content={opt} inline className="flex-1" />
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                                {hasAnswered && qc.explanation && (
-                                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-950 leading-relaxed">
-                                    <strong className="text-emerald-800">Giải thích đáp án: </strong>
-                                    <MathRenderer content={qc.explanation} inline />
+                      return (
+                        <div className="space-y-3 pt-2 no-print">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 uppercase tracking-wide">
+                              <HelpCircle className="w-4 h-4 text-rose-600" />
+                              <span>6. Câu hỏi ôn tập ({activeTheory.quickCheck.length} câu)</span>
+                            </h3>
+                            {summaryParts.length > 0 && (
+                              <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200">
+                                {summaryParts.join(' • ')}
+                              </span>
+                            )}
+                          </div>
+                          <div className="space-y-3">
+                            {activeTheory.quickCheck.map((qc, qIdx) => {
+                              const isTrueFalse =
+                                qc.type === 'true_false' &&
+                                Array.isArray(qc.subQuestions) &&
+                                qc.subQuestions.length > 0;
+
+                              if (isTrueFalse && qc.subQuestions) {
+                                const userSub = tfAnswers[qIdx] || {};
+                                const answeredSubCount = qc.subQuestions.filter(
+                                  (sq) => userSub[sq.id] !== undefined
+                                ).length;
+                                const isChecked = Boolean(tfChecked[qIdx]);
+                                const correctSubCount = qc.subQuestions.filter(
+                                  (sq) => userSub[sq.id] === Boolean(sq.isCorrect)
+                                ).length;
+
+                                return (
+                                  <div
+                                    key={qIdx}
+                                    className="p-4 rounded-2xl border border-amber-200 bg-amber-50/30 space-y-3"
+                                  >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                      <div className="text-sm font-bold text-slate-900 leading-relaxed flex-1 min-w-[200px]">
+                                        Câu {qIdx + 1}. <MathRenderer content={qc.question} inline />
+                                      </div>
+                                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
+                                        Đúng / Sai
+                                      </span>
+                                    </div>
+
+                                    <div className="space-y-2">
+                                      {qc.subQuestions.map((sq, sIdx) => {
+                                        const lbl = (sq.label || String.fromCharCode(97 + sIdx)).toLowerCase();
+                                        const chosenVal = userSub[sq.id];
+                                        const isSubRight = chosenVal === Boolean(sq.isCorrect);
+
+                                        return (
+                                          <div
+                                            key={sq.id || lbl}
+                                            className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+                                              isChecked
+                                                ? isSubRight
+                                                  ? 'bg-emerald-50/60 border-emerald-300'
+                                                  : 'bg-rose-50/60 border-rose-300'
+                                                : 'bg-white border-slate-200'
+                                            }`}
+                                          >
+                                            <div className="text-xs sm:text-sm text-slate-800 flex items-start gap-2 flex-1">
+                                              <span className="font-bold text-indigo-700 shrink-0">{lbl})</span>
+                                              <MathRenderer content={sq.content} inline className="flex-1" />
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                              {(['Đúng', 'Sai'] as const).map((labelText) => {
+                                                const val = labelText === 'Đúng';
+                                                const active = chosenVal === val;
+                                                let btnClass =
+                                                  'bg-slate-50 border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/60';
+                                                if (active && !isChecked) {
+                                                  btnClass = val
+                                                    ? 'bg-emerald-600 border-emerald-600 text-white'
+                                                    : 'bg-rose-600 border-rose-600 text-white';
+                                                } else if (isChecked) {
+                                                  if (val === Boolean(sq.isCorrect)) {
+                                                    btnClass =
+                                                      'bg-emerald-100 border-emerald-400 text-emerald-900 font-extrabold';
+                                                  } else if (active) {
+                                                    btnClass =
+                                                      'bg-rose-500 border-rose-600 text-white line-through';
+                                                  } else {
+                                                    btnClass =
+                                                      'bg-white border-slate-200 text-slate-400 opacity-60';
+                                                  }
+                                                }
+                                                return (
+                                                  <button
+                                                    key={labelText}
+                                                    type="button"
+                                                    disabled={isChecked}
+                                                    onClick={() => {
+                                                      const nextUserSub = { ...userSub, [sq.id]: val };
+                                                      setTfAnswers((prev) => ({
+                                                        ...prev,
+                                                        [qIdx]: nextUserSub,
+                                                      }));
+                                                      const allDone = qc.subQuestions!.every(
+                                                        (item) => nextUserSub[item.id] !== undefined
+                                                      );
+                                                      if (allDone) {
+                                                        setTfChecked((prev) => ({ ...prev, [qIdx]: true }));
+                                                      }
+                                                    }}
+                                                    className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition-all disabled:cursor-default ${btnClass}`}
+                                                  >
+                                                    {labelText}
+                                                  </button>
+                                                );
+                                              })}
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                      {!isChecked ? (
+                                        <button
+                                          type="button"
+                                          disabled={answeredSubCount === 0}
+                                          onClick={() =>
+                                            setTfChecked((prev) => ({ ...prev, [qIdx]: true }))
+                                          }
+                                          className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold transition-colors"
+                                        >
+                                          Kiểm tra đáp án ({answeredSubCount}/{qc.subQuestions.length} ý)
+                                        </button>
+                                      ) : (
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span
+                                            className={`text-xs font-extrabold px-2.5 py-1 rounded-lg border ${
+                                              correctSubCount === qc.subQuestions.length
+                                                ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                                : 'bg-amber-100 border-amber-300 text-amber-900'
+                                            }`}
+                                          >
+                                            Đúng {correctSubCount}/{qc.subQuestions.length} ý
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setTfAnswers((prev) => {
+                                                const next = { ...prev };
+                                                delete next[qIdx];
+                                                return next;
+                                              });
+                                              setTfChecked((prev) => {
+                                                const next = { ...prev };
+                                                delete next[qIdx];
+                                                return next;
+                                              });
+                                            }}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                                          >
+                                            <RotateCcw className="w-3.5 h-3.5" />
+                                            <span>Làm lại</span>
+                                          </button>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {isChecked && (
+                                      <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-700 space-y-1.5">
+                                        {qc.explanation && (
+                                          <div className="leading-relaxed">
+                                            <strong className="text-slate-900">Giải thích chung: </strong>
+                                            <MathRenderer content={qc.explanation} inline />
+                                          </div>
+                                        )}
+                                        <TrueFalseExplanationList subQuestions={qc.subQuestions} compact />
+                                      </div>
+                                    )}
                                   </div>
-                                )}
-                              </div>
-                            );
-                          })}
+                                );
+                              }
+
+                              const chosen = quizAnswers[qIdx];
+                              const hasAnswered = chosen !== undefined;
+                              const isUnderstand = qc.difficulty === 'thong_hieu';
+                              return (
+                                <div
+                                  key={qIdx}
+                                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3"
+                                >
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="text-sm font-bold text-slate-900 leading-relaxed flex-1 min-w-[200px]">
+                                      Câu {qIdx + 1}. <MathRenderer content={qc.question} inline />
+                                    </div>
+                                    <span
+                                      className={`text-[11px] font-bold px-2 py-0.5 rounded-md border shrink-0 ${
+                                        isUnderstand
+                                          ? 'bg-indigo-100 text-indigo-800 border-indigo-200'
+                                          : 'bg-sky-100 text-sky-800 border-sky-200'
+                                      }`}
+                                    >
+                                      {isUnderstand ? 'Mức Hiểu' : 'Mức Biết'}
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {qc.options.map((opt, oIdx) => {
+                                      const letter = String.fromCharCode(65 + oIdx);
+                                      const isCorrectOpt = oIdx === qc.correctIndex;
+                                      const isChosen = chosen === oIdx;
+
+                                      let styleClass =
+                                        'bg-white border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/50';
+                                      if (hasAnswered) {
+                                        if (isCorrectOpt) {
+                                          styleClass =
+                                            'bg-emerald-50 border-emerald-400 text-emerald-950 font-semibold';
+                                        } else if (isChosen) {
+                                          styleClass =
+                                            'bg-rose-50 border-rose-400 text-rose-950';
+                                        } else {
+                                          styleClass = 'bg-white border-slate-200 text-slate-500 opacity-75';
+                                        }
+                                      }
+
+                                      return (
+                                        <button
+                                          key={oIdx}
+                                          type="button"
+                                          onClick={() =>
+                                            setQuizAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))
+                                          }
+                                          className={`px-3 py-2 rounded-xl border text-left text-xs sm:text-sm transition-all flex items-start gap-2 ${styleClass}`}
+                                        >
+                                          <span className="font-extrabold shrink-0">{letter}.</span>
+                                          <MathRenderer content={opt} inline className="flex-1" />
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                  {hasAnswered && qc.explanation && (
+                                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-950 leading-relaxed">
+                                      <strong className="text-emerald-800">Giải thích đáp án: </strong>
+                                      <MathRenderer content={qc.explanation} inline />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      );
+                    })()}
 
                     {activeTheory.generatedAt && (
                       <div className="text-[11px] text-slate-400 text-right italic pt-2 border-t border-slate-100">

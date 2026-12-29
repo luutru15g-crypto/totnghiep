@@ -2398,14 +2398,46 @@ TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THEO CẤU TRÚC:
   ],
   "quickCheck": [
     {
-      "question": "Câu hỏi trắc nghiệm kiểm tra nhanh bám sát bài học?",
+      "type": "multiple_choice",
+      "difficulty": "nhan_biet",
+      "question": "Câu hỏi trắc nghiệm mức Biết (nhận diện khái niệm, đặc điểm, công thức cơ bản)?",
       "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
       "correctIndex": 0,
       "explanation": "Giải thích ngắn gọn vì sao phương án này đúng."
+    },
+    {
+      "type": "multiple_choice",
+      "difficulty": "thong_hieu",
+      "question": "Câu hỏi trắc nghiệm mức Hiểu (phân biệt, so sánh, suy luận ngắn, giải thích bản chất)?",
+      "options": ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
+      "correctIndex": 1,
+      "explanation": "Giải thích ngắn gọn vì sao phương án này đúng."
+    },
+    {
+      "type": "true_false",
+      "difficulty": "thong_hieu",
+      "question": "Cho tình huống/ngữ cảnh thực tế gắn với bài học. Xét tính đúng/sai của các nhận định sau:",
+      "subQuestions": [
+        { "id": "a", "label": "a", "content": "Nhận định a", "isCorrect": true, "explanation": "Đúng vì... (nêu rõ căn cứ SGK/công thức)." },
+        { "id": "b", "label": "b", "content": "Nhận định b", "isCorrect": false, "explanation": "Sai vì..., chỗ sai là... và nội dung đúng phải là..." },
+        { "id": "c", "label": "c", "content": "Nhận định c", "isCorrect": true, "explanation": "Đúng vì..." },
+        { "id": "d", "label": "d", "content": "Nhận định d", "isCorrect": false, "explanation": "Sai vì..." }
+      ],
+      "explanation": "Tổng kết ngắn gọn căn cứ SGK Kết nối tri thức của bài học."
     }
   ]
 }
-Tạo 3-4 ý objectives, 3-5 mục keyPoints, 1 mindMap (center ngắn gọn + 4-5 nhánh chính súc tích bám sát keyPoints, mỗi nhánh 2-4 từ khóa ngắn dưới 12 từ), 2-4 mục formulasOrExamples, 2-3 mục tipsAndMistakes, và đúng 3 câu quickCheck (options KHÔNG ghi tiền tố A./B./C./D.).`;
+YÊU CẦU SỐ LƯỢNG BẮT BUỘC:
+- 3-4 ý objectives
+- 3-5 mục keyPoints
+- 1 mindMap (center ngắn gọn + 4-5 nhánh chính súc tích bám sát keyPoints, mỗi nhánh 2-4 từ khóa ngắn dưới 12 từ)
+- 2-4 mục formulasOrExamples
+- 2-3 mục tipsAndMistakes
+- Mảng "quickCheck" PHẢI CÓ ĐÚNG 6 CÂU theo đúng thứ tự và cơ cấu sau:
+  + 3 câu đầu: "type": "multiple_choice", "difficulty": "nhan_biet" (mức Biết).
+  + 2 câu tiếp theo: "type": "multiple_choice", "difficulty": "thong_hieu" (mức Hiểu).
+  + 1 câu cuối: "type": "true_false", "difficulty": "thong_hieu" gồm ĐÚNG 4 ý a, b, c, d có cả nhận định đúng và sai; mỗi ý BẮT BUỘC có "explanation" nêu rõ TẠI SAO nhận định đó đúng (Đúng vì...) hoặc TẠI SAO sai (Sai vì..., chỗ sai là... và sửa lại đúng là...).
+- Với câu multiple_choice: 4 options KHÔNG ghi tiền tố A./B./C./D., độ dài tương đồng nhau.`;
 
     const response = await generateContentWithRetry(
       {
@@ -2417,7 +2449,7 @@ Tạo 3-4 ý objectives, 3-5 mục keyPoints, 1 mindMap (center ngắn gọn + 4
         },
       },
       1,
-      25000
+      30000
     );
 
     const parsed = extractJsonFromText(response.text || '{}');
@@ -2450,6 +2482,82 @@ Tạo 3-4 ý objectives, 3-5 mục keyPoints, 1 mindMap (center ngắn gọn + 4
           }
         : undefined;
 
+    const rawQuickCheck = cleanArr(parsed.quickCheck);
+    const normalizedMc: any[] = [];
+    const normalizedTf: any[] = [];
+
+    for (const q of rawQuickCheck) {
+      if (!q?.question) continue;
+      if (q.type === 'true_false' && Array.isArray(q.subQuestions) && q.subQuestions.length > 0) {
+        const subQuestions = q.subQuestions.slice(0, 4).map((sq: any, sIdx: number) => {
+          const fallbackLabel = String.fromCharCode(97 + sIdx);
+          const lbl = String(sq?.label || sq?.id || fallbackLabel)
+            .replace(/[).:\s]+$/g, '')
+            .trim()
+            .toLowerCase() || fallbackLabel;
+          const isCorrect = Boolean(sq?.isCorrect);
+          return {
+            id: lbl,
+            label: lbl,
+            content: String(sq?.content || '').trim(),
+            isCorrect,
+            explanation: String(
+              sq?.explanation ||
+                (isCorrect
+                  ? 'Đúng theo nội dung kiến thức SGK Kết nối tri thức.'
+                  : 'Sai so với nội dung kiến thức SGK Kết nối tri thức.')
+            ).trim(),
+          };
+        }).filter((sq: any) => sq.content.length > 0);
+
+        if (subQuestions.length >= 2) {
+          normalizedTf.push({
+            type: 'true_false',
+            difficulty: 'thong_hieu',
+            question: String(q.question).trim(),
+            options: [],
+            correctIndex: 0,
+            subQuestions,
+            explanation: String(q.explanation || '').trim(),
+          });
+        }
+      } else if (Array.isArray(q.options) && q.options.length >= 2) {
+        const rawDiff = String(q.difficulty || '').toLowerCase();
+        const inferredDiff: 'nhan_biet' | 'thong_hieu' =
+          rawDiff.includes('hieu') || rawDiff.includes('hiểu') || rawDiff === 'thong_hieu'
+            ? 'thong_hieu'
+            : rawDiff.includes('biet') || rawDiff.includes('biết') || rawDiff === 'nhan_biet'
+            ? 'nhan_biet'
+            : normalizedMc.length < 3
+            ? 'nhan_biet'
+            : 'thong_hieu';
+
+        normalizedMc.push({
+          type: 'multiple_choice',
+          difficulty: inferredDiff,
+          question: String(q.question).trim(),
+          options: q.options
+            .slice(0, 4)
+            .map((o: any) => String(o).replace(/^\s*[A-D][.:\)/]\s*/i, '').trim()),
+          correctIndex:
+            typeof q.correctIndex === 'number' && q.correctIndex >= 0 && q.correctIndex <= 3
+              ? q.correctIndex
+              : 0,
+          explanation: String(q.explanation || '').trim(),
+        });
+      }
+    }
+
+    const knowMc = normalizedMc.filter((q) => q.difficulty === 'nhan_biet');
+    const understandMc = normalizedMc.filter((q) => q.difficulty === 'thong_hieu');
+    const orderedMc = [...knowMc, ...understandMc]
+      .slice(0, 5)
+      .map((q, idx) => ({
+        ...q,
+        difficulty: idx < 3 ? 'nhan_biet' : 'thong_hieu',
+      }));
+    const quickCheck = [...orderedMc, ...normalizedTf.slice(0, 1)];
+
     const normalized = {
       objectives: cleanArr(parsed.objectives).map((x: any) => String(x)),
       keyPoints,
@@ -2459,16 +2567,7 @@ Tạo 3-4 ý objectives, 3-5 mục keyPoints, 1 mindMap (center ngắn gọn + 4
         content: String(f?.content || ''),
       })),
       tipsAndMistakes: cleanArr(parsed.tipsAndMistakes).map((x: any) => String(x)),
-      quickCheck: cleanArr(parsed.quickCheck)
-        .filter((q: any) => q?.question && Array.isArray(q?.options) && q.options.length >= 2)
-        .slice(0, 5)
-        .map((q: any) => ({
-          question: String(q.question),
-          options: q.options.slice(0, 4).map((o: any) => String(o).replace(/^\s*[A-D][.:\)/]\s*/i, '').trim()),
-          correctIndex:
-            typeof q.correctIndex === 'number' && q.correctIndex >= 0 && q.correctIndex <= 3 ? q.correctIndex : 0,
-          explanation: String(q.explanation || ''),
-        })),
+      quickCheck,
     };
 
     const reqUserId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
