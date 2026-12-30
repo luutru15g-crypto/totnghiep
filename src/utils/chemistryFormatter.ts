@@ -21,14 +21,61 @@ const ELEMENTAL_MOLECULES = new Set([
   'H2', 'O2', 'N2', 'F2', 'Cl2', 'Br2', 'I2', 'O3', 'P4', 'S8',
 ]);
 
-// Common chemical ions with explicit caretless charge like Fe3+, Cu2+, SO42-, NO3-
-const KNOWN_CARETLESS_IONS = new Set([
-  'H+', 'Li+', 'Na+', 'K+', 'Ag+', 'Cu+', 'NH4+', 'H3O+',
-  'Mg2+', 'Ca2+', 'Ba2+', 'Zn2+', 'Cu2+', 'Fe2+', 'Pb2+', 'Mn2+', 'Ni2+', 'Sn2+', 'Hg2+',
-  'Al3+', 'Fe3+', 'Cr3+', 'Au3+',
-  'F-', 'Cl-', 'Br-', 'I-', 'OH-', 'NO3-', 'HCO3-', 'HSO4-', 'HSO3-', 'CH3COO-', 'C6H5COO-', 'HCOO-', 'HS-', 'MnO4-',
-  'O2-', 'S2-', 'SO42-', 'SO32-', 'CO32-', 'SiO32-', 'CrO42-', 'Cr2O72-',
-  'N3-', 'P3-', 'PO43-',
+// Explicit (core, charge) splits for common ions written without '^' so subscripts aren't swallowed as charges
+const KNOWN_CARETLESS_ION_CHARGES: Record<string, { core: string; charge: string }> = {
+  'H+': { core: 'H', charge: '+' },
+  'Li+': { core: 'Li', charge: '+' },
+  'Na+': { core: 'Na', charge: '+' },
+  'K+': { core: 'K', charge: '+' },
+  'Ag+': { core: 'Ag', charge: '+' },
+  'Cu+': { core: 'Cu', charge: '+' },
+  'NH4+': { core: 'NH4', charge: '+' },
+  'H3O+': { core: 'H3O', charge: '+' },
+  'Mg2+': { core: 'Mg', charge: '2+' },
+  'Ca2+': { core: 'Ca', charge: '2+' },
+  'Ba2+': { core: 'Ba', charge: '2+' },
+  'Zn2+': { core: 'Zn', charge: '2+' },
+  'Cu2+': { core: 'Cu', charge: '2+' },
+  'Fe2+': { core: 'Fe', charge: '2+' },
+  'Pb2+': { core: 'Pb', charge: '2+' },
+  'Mn2+': { core: 'Mn', charge: '2+' },
+  'Ni2+': { core: 'Ni', charge: '2+' },
+  'Sn2+': { core: 'Sn', charge: '2+' },
+  'Hg2+': { core: 'Hg', charge: '2+' },
+  'Al3+': { core: 'Al', charge: '3+' },
+  'Fe3+': { core: 'Fe', charge: '3+' },
+  'Cr3+': { core: 'Cr', charge: '3+' },
+  'Au3+': { core: 'Au', charge: '3+' },
+  'F-': { core: 'F', charge: '−' },
+  'Cl-': { core: 'Cl', charge: '−' },
+  'Br-': { core: 'Br', charge: '−' },
+  'I-': { core: 'I', charge: '−' },
+  'OH-': { core: 'OH', charge: '−' },
+  'NO3-': { core: 'NO3', charge: '−' },
+  'NO2-': { core: 'NO2', charge: '−' },
+  'HCO3-': { core: 'HCO3', charge: '−' },
+  'HSO4-': { core: 'HSO4', charge: '−' },
+  'HSO3-': { core: 'HSO3', charge: '−' },
+  'CH3COO-': { core: 'CH3COO', charge: '−' },
+  'C6H5COO-': { core: 'C6H5COO', charge: '−' },
+  'HCOO-': { core: 'HCOO', charge: '−' },
+  'HS-': { core: 'HS', charge: '−' },
+  'MnO4-': { core: 'MnO4', charge: '−' },
+  'O2-': { core: 'O', charge: '2−' },
+  'S2-': { core: 'S', charge: '2−' },
+  'SO42-': { core: 'SO4', charge: '2−' },
+  'SO32-': { core: 'SO3', charge: '2−' },
+  'CO32-': { core: 'CO3', charge: '2−' },
+  'SiO32-': { core: 'SiO3', charge: '2−' },
+  'CrO42-': { core: 'CrO4', charge: '2−' },
+  'Cr2O72-': { core: 'Cr2O7', charge: '2−' },
+  'N3-': { core: 'N', charge: '3−' },
+  'P3-': { core: 'P', charge: '3−' },
+  'PO43-': { core: 'PO4', charge: '3−' },
+};
+
+const TECH_ACRONYM_BLOCKLIST = new Set([
+  'CSS3', 'CSS4', 'HTML5', 'MP3', 'MP4', 'PS4', 'PS5', 'OS2', 'HTTPS2', 'HTTP2', 'HTTP3', 'IPV4', 'IPV6', 'CS2024',
 ]);
 
 const UNICODE_SUB_MAP: Record<string, string> = {
@@ -232,17 +279,18 @@ function parsePlainChemicalFormula(raw: string): {
   const invalid = { isValid: false, html: raw, unicode: raw };
   if (!raw || raw.length < 2) return invalid;
 
-  // Reject bare numbers or 4-digit year suffixes like H2024, CO2025
-  if (/^\d/.test(raw) || /\d{4,}$/.test(raw)) return invalid;
+  // Reject bare numbers, tech acronyms (CSS3, HTML5, MP4), or 4-digit year suffixes like H2024, CO2025
+  if (/^\d/.test(raw) || /\d{4,}$/.test(raw) || TECH_ACRONYM_BLOCKLIST.has(raw.toUpperCase())) return invalid;
 
-  // Separate optional trailing physical state suffix: (s), (l), (g), (aq)
+  // Separate optional trailing physical state suffix: (s), (l), (g), (aq), (r), (k), (dd) or [l], [s], [g], [aq]
   let working = raw;
   let stateHtml = '';
   let stateUnicode = '';
-  const stateMatch = working.match(/\((aq|s|l|g)\)$/);
+  const stateMatch = working.match(/(?:\((aq|s|l|g|dd|r|k)\)|\[(aq|s|l|g)\])$/);
   if (stateMatch) {
-    stateHtml = `(<i>${stateMatch[1]}</i>)`;
-    stateUnicode = `(${stateMatch[1]})`;
+    const st = stateMatch[1] || stateMatch[2];
+    stateHtml = `(<i>${st}</i>)`;
+    stateUnicode = `(${st})`;
     working = working.slice(0, -stateMatch[0].length);
   }
 
@@ -262,15 +310,18 @@ function parsePlainChemicalFormula(raw: string): {
     working = working.slice(0, -1);
   }
 
-  // Separate trailing explicit ion charge like ^2-, ^3+, ^+, ^-, OR organic carbocation/carbanion like (CH3)3C+, (CH3)2CH-
+  // Separate trailing explicit ion charge like ^2-, ^3+, ^+, ^-, OR known caretless ions (NH4+, NO3-, SO42-, ...)
   let core = working;
   let charge = '';
   const caretChargeMatch = core.match(/\^(\d*[+\-−])$/);
+  const normalizedWorking = working.replace(/−/g, '-');
   if (caretChargeMatch) {
     charge = caretChargeMatch[1].replace('-', '−');
     core = core.slice(0, -caretChargeMatch[0].length);
+  } else if (KNOWN_CARETLESS_ION_CHARGES[normalizedWorking]) {
+    core = KNOWN_CARETLESS_ION_CHARGES[normalizedWorking].core;
+    charge = KNOWN_CARETLESS_ION_CHARGES[normalizedWorking].charge;
   } else if (
-    KNOWN_CARETLESS_IONS.has(working) ||
     /^\[.+\]\d*[+\-−]$/.test(working) ||
     /^\(CH3\)\d*(?:C|CH)[+\-−]$/.test(working) ||
     /^\(CH2\)\d*C[+\-−]$/.test(working) ||
@@ -294,6 +345,11 @@ function parsePlainChemicalFormula(raw: string): {
       html: `${prefixBondHtml}${core}${stateHtml}${suffixBondHtml}`,
       unicode: `${prefixBondUni}${core}${stateUnicode}${suffixBondUni}`,
     };
+  }
+
+  // Reject Vietnamese-only state tags like (r), (k), (dd) if the core isn't already a multi-element/molecule formula
+  if (stateMatch && (stateMatch[1] === 'r' || stateMatch[1] === 'k' || stateMatch[1] === 'dd') && !/\d/.test(core)) {
+    return invalid;
   }
 
   // Parse core as alternating groups, elements, optional digits, optional bond '-', '='
@@ -336,10 +392,10 @@ function parsePlainChemicalFormula(raw: string): {
       continue;
     }
 
-    if (ch === '-' || ch === '–' || ch === '=') {
+    if (ch === '-' || ch === '–' || ch === '=' || ch === '≡') {
       if (i === 0 || i === core.length - 1) return invalid;
-      html += ch === '=' ? '=' : '–';
-      unicode += ch === '=' ? '=' : '-';
+      html += ch === '=' ? '=' : ch === '≡' ? '≡' : '–';
+      unicode += ch === '=' ? '=' : ch === '≡' ? '≡' : '-';
       i++;
       continue;
     }
@@ -390,10 +446,108 @@ function parsePlainChemicalFormula(raw: string): {
 }
 
 /**
+ * Check whether a plain string is a valid chemical formula (strictly multi-element with digits,
+ * or a known elemental molecule like O2, H2, N2, Cl2 when allowed).
+ */
+export function isPlainChemicalFormula(raw: string, requireMultiElement = false): boolean {
+  const parsed = parsePlainChemicalFormula(raw);
+  if (!parsed.isValid) return false;
+  if (!requireMultiElement) return true;
+  if (ELEMENTAL_MOLECULES.has(raw)) return false;
+  // Require at least two distinct uppercase element starts and at least one digit
+  const elems = raw.match(/[A-Z][a-z]?/g) || [];
+  return new Set(elems).size >= 2 && /\d/.test(raw);
+}
+
+/**
+ * Format bare chemical formulas that were mistakenly placed inside LaTeX math mode ($...$)
+ * without `\ce{...}` (e.g. `$C2H5OH$`, `$\text{C2H5OH}$`, `$CH3COOH + C2H5OH -> CH3COOC2H5 + H2O$`).
+ * Leaves existing `\ce{...}`, `\pu{...}`, and standard math expressions untouched.
+ */
+export function normalizeBareChemistryInLatex(tex: string): string {
+  if (!tex || !/\d/.test(tex)) return tex;
+
+  const stashed: string[] = [];
+  const stash = (s: string) => {
+    const tok = `\uE004LX${stashed.length}\uE005`;
+    stashed.push(s);
+    return tok;
+  };
+
+  // 1. Protect existing \ce{...} and \pu{...} blocks so we never double-wrap them
+  let s = replaceBalancedCommand(tex, 'ce', (_, full) => stash(full));
+  s = replaceBalancedCommand(s, 'pu', (_, full) => stash(full));
+
+  // 2. Convert \text{C2H5OH} / \mathrm{C2H5OH} / \textrm{C2H5OH} -> \ce{C2H5OH}
+  for (const cmd of ['text', 'mathrm', 'textrm']) {
+    s = replaceBalancedCommand(s, cmd, (inner, full) => {
+      const trimmed = inner.trim();
+      if (!trimmed || trimmed.includes('_') || trimmed.includes('^')) return full;
+      const coeff = trimmed.match(/^(\d+)([A-Z\(].*)$/);
+      if (coeff && parsePlainChemicalFormula(coeff[2]).isValid) {
+        return stash(`${coeff[1]}\\ce{${normalizeMhchemBody(coeff[2])}}`);
+      }
+      if (parsePlainChemicalFormula(trimmed).isValid) {
+        return stash(`\\ce{${normalizeMhchemBody(trimmed)}}`);
+      }
+      return full;
+    });
+  }
+
+  // 3. Detect if this math block looks like a chemistry equation or contains a multi-element formula
+  const hasChemArrow = /\\rightarrow|\\rightleftharpoons|\\xrightarrow|\\xrightleftharpoons|<=>|->|→|⇌/.test(s);
+  const rawTokens = s.split(/(\uE004LX\d+\uE005|\\[a-zA-Z]+|[\s,;:+*=(){}<>→⇌↑↓]+)/);
+  const hasMultiElemChem = rawTokens.some((tok) => {
+    if (!tok || /^(\uE004LX\d+\uE005|\\)/.test(tok)) return false;
+    const stripped = tok.replace(/^\d+(?=[A-Z])/, '');
+    return isPlainChemicalFormula(stripped, true);
+  });
+
+  if (hasChemArrow || hasMultiElemChem || /\uE004LX/.test(s)) {
+    let prevTok = '';
+    const transformed = rawTokens.map((tok) => {
+      if (!tok) return tok;
+      if (/^(\uE004LX\d+\uE005|\\[a-zA-Z]+|[\s,;:+*=(){}<>→⇌↑↓]+)$/.test(tok)) {
+        if (tok.trim()) prevTok = tok;
+        return tok;
+      }
+      // Do not touch tokens already using LaTeX subscript/superscript syntax
+      if (tok.includes('_') || tok.includes('^') || prevTok === '_' || prevTok === '^') {
+        prevTok = tok;
+        return tok;
+      }
+      const allowElemental = hasChemArrow || hasMultiElemChem;
+      const coeff = tok.match(/^(\d+)([A-Z\(].*)$/);
+      if (coeff) {
+        const isMulti = isPlainChemicalFormula(coeff[2], true);
+        const isElem = allowElemental && ELEMENTAL_MOLECULES.has(coeff[2]);
+        if (isMulti || isElem) {
+          prevTok = tok;
+          return `${coeff[1]}\\ce{${coeff[2]}}`;
+        }
+      }
+      const isMulti = isPlainChemicalFormula(tok, true);
+      const isElem = allowElemental && ELEMENTAL_MOLECULES.has(tok);
+      if (isMulti || isElem) {
+        prevTok = tok;
+        return `\\ce{${tok}}`;
+      }
+      prevTok = tok;
+      return tok;
+    });
+    s = transformed.join('');
+  }
+
+  return s.replace(/\uE004LX(\d+)\uE005/g, (_, idx) => stashed[Number(idx)] ?? '');
+}
+
+/**
  * Format an individual chemical formula fragment for inside arrow conditions or plain text.
  */
-function formatTokenChemistry(part: string): { html: string; unicode: string } {
-  // Handle optional leading stoichiometric coefficient attached to formula, e.g. 2H2O, 3CO2, nSO3, nH2O
+function formatTokenChemistry(part: string, depth = 0): { html: string; unicode: string } {
+  if (!part || depth > 4) return { html: part, unicode: part };
+
+  // 1. Handle optional leading stoichiometric coefficient attached to formula, e.g. 2H2O, 3CO2, nSO3, nH2O
   const coeffMatch = part.match(/^(\d+|n)([A-Z\(].*)$/);
   if (coeffMatch) {
     const parsed = parsePlainChemicalFormula(coeffMatch[2]);
@@ -403,17 +557,98 @@ function formatTokenChemistry(part: string): { html: string; unicode: string } {
     }
   }
 
-  // Handle optional surrounding parentheses around a formula, e.g. (CH3COOC2H5)
-  const wrappedMatch = part.match(/^(\()(.+)(\))$/);
-  if (wrappedMatch) {
-    const innerCheck = parsePlainChemicalFormula(wrappedMatch[2]);
-    if (innerCheck.isValid) {
-      return { html: `(${innerCheck.html})`, unicode: `(${innerCheck.unicode})` };
+  // 2. Direct valid formula / ion / complex / state
+  const direct = parsePlainChemicalFormula(part);
+  if (direct.isValid) return { html: direct.html, unicode: direct.unicode };
+
+  // 3. Unwrap surrounding balanced parentheses/brackets/braces, e.g. (C2H5OH), {C2H5OH}, [C2H5OH]
+  const wrappedMatch = part.match(/^(\(|\[|\{)(.+)(\)|\]|\})$/);
+  if (
+    wrappedMatch &&
+    ((wrappedMatch[1] === '(' && wrappedMatch[3] === ')') ||
+      (wrappedMatch[1] === '[' && wrappedMatch[3] === ']') ||
+      (wrappedMatch[1] === '{' && wrappedMatch[3] === '}'))
+  ) {
+    const inner = formatTokenChemistry(wrappedMatch[2], depth + 1);
+    return {
+      html: `${wrappedMatch[1]}${inner.html}${wrappedMatch[3]}`,
+      unicode: `${wrappedMatch[1]}${inner.unicode}${wrappedMatch[3]}`,
+    };
+  }
+
+  // 4. Strip leading/trailing unmatched punctuation/dashes/emphasis chars (e.g. `C2H5OH–`, `(C2H5OH`, `C2H5OH)`)
+  const edgeMatch = part.match(/^([\(\[\{*“”"'‘’`~—–\-]+)?(.+?)([\)\]\}\*“”"'‘’`~—–\-]+)?$/);
+  if (edgeMatch && (edgeMatch[1] || edgeMatch[3])) {
+    const lead = edgeMatch[1] || '';
+    const mid = edgeMatch[2];
+    const trail = edgeMatch[3] || '';
+    if (mid !== part) {
+      const inner = formatTokenChemistry(mid, depth + 1);
+      if (inner.html !== mid || inner.unicode !== mid) {
+        return {
+          html: lead + inner.html + trail,
+          unicode: lead + inner.unicode + trail,
+        };
+      }
     }
   }
 
-  const parsed = parsePlainChemicalFormula(part);
-  if (parsed.isValid) return { html: parsed.html, unicode: parsed.unicode };
+  // 5. Split attached reaction '+' without spaces (e.g. C2H5OH+Na, C2H5OH+3O2, CH3COOH+C2H5OH)
+  // Does NOT split ion charges at the end of a token like Fe3+, Cu2+, NH4+
+  if (/(?<=[A-Za-z0-9\)\]])\+(?=[A-Z0-9\(])/.test(part)) {
+    const segs = part.split(/(\+)/);
+    if (segs.length > 1) {
+      let changed = false;
+      const mapped = segs.map((seg) => {
+        if (seg === '+') return { html: '+', unicode: '+' };
+        const res = formatTokenChemistry(seg, depth + 1);
+        if (res.html !== seg || res.unicode !== seg) changed = true;
+        return res;
+      });
+      if (changed) {
+        return {
+          html: mapped.map((m) => m.html).join(''),
+          unicode: mapped.map((m) => m.unicode).join(''),
+        };
+      }
+    }
+  }
+
+  // 6. Subscripted variable prefixes like m_C2H5OH, n_C2H5OH, V_CO2, C_H2SO4, M_NaOH
+  const varSubMatch = part.match(/^([mnCVMdρp])_([A-Za-z0-9\(\)\[\]]+)$/);
+  if (varSubMatch) {
+    const right = formatTokenChemistry(varSubMatch[2], depth + 1);
+    if (right.html !== varSubMatch[2] || right.unicode !== varSubMatch[2]) {
+      return {
+        html: `${varSubMatch[1]}_${right.html}`,
+        unicode: `${varSubMatch[1]}_${right.unicode}`,
+      };
+    }
+  }
+
+  // 7. Word directly followed by parenthesized formula, e.g. etanol(C2H5OH)
+  const wordParenMatch = part.match(/^([^\(\)]+)\(([^\(\)]+)\)$/);
+  if (wordParenMatch) {
+    const inner = formatTokenChemistry(wordParenMatch[2], depth + 1);
+    if (inner.html !== wordParenMatch[2] || inner.unicode !== wordParenMatch[2]) {
+      return {
+        html: `${wordParenMatch[1]}(${inner.html})`,
+        unicode: `${wordParenMatch[1]}(${inner.unicode})`,
+      };
+    }
+  }
+
+  // 8. Label prefix followed by ')', e.g. a)C2H5OH or (1)C2H5OH
+  const prefixParenMatch = part.match(/^([A-Za-z0-9\(]+\))(.+)$/);
+  if (prefixParenMatch) {
+    const right = formatTokenChemistry(prefixParenMatch[2], depth + 1);
+    if (right.html !== prefixParenMatch[2] || right.unicode !== prefixParenMatch[2]) {
+      return {
+        html: `${prefixParenMatch[1]}${right.html}`,
+        unicode: `${prefixParenMatch[1]}${right.unicode}`,
+      };
+    }
+  }
 
   return { html: part, unicode: part };
 }
@@ -517,13 +752,13 @@ export function formatPlainChemistryHtml(escapedText: string): string {
   );
 
   // 7. Tokenize remaining plain text and format chemical formulas, ions, complexes, and states
-  const parts = s.split(/(\uE002CH\d+\uE003|&[a-zA-Z0-9#]+;|[\s,;:.!?·•/“”"'‘’<>→⇌↑↓=]+)/);
+  const parts = s.split(/(\uE002CH\d+\uE003|&[a-zA-Z0-9#]+;|[\s,;:.!?·•/*~—“”"'‘’<>→⇌↑↓=]+)/);
   const formatted = parts.map((part) => {
     if (
       !part ||
       /^\uE002CH\d+\uE003$/.test(part) ||
       /^&[a-zA-Z0-9#]+;$/.test(part) ||
-      /^[\s,;:.!?·•/“”"'‘’<>→⇌↑↓=]+$/.test(part)
+      /^[\s,;:.!?·•/*~—“”"'‘’<>→⇌↑↓=]+$/.test(part)
     ) {
       return part;
     }
@@ -643,13 +878,14 @@ export function cleanChemistryAndLatexForWord(text: string): string {
     .replace(/<==>|-->/g, (m) => (m === '<==>' ? ' ⇌ ' : ' → '))
     .replace(/<=>/g, ' ⇌ ')
     .replace(/(\s)->(\s)/g, '$1→$2')
+    .replace(/([A-Za-z0-9\)\]])->([A-Za-z0-9\(\[])/g, '$1 → $2')
     .replace(/\(↑\)/g, '↑')
     .replace(/\(↓\)/g, '↓');
 
-  const tokens = s.split(/([\s,;:.!?·•/“”"'‘’<>→⇌↑↓=]+)/);
+  const tokens = s.split(/([\s,;:.!?·•/*~—“”"'‘’<>→⇌↑↓=]+)/);
   s = tokens
     .map((tok) => {
-      if (!tok || /^[\s,;:.!?·•/“”"'‘’<>→⇌↑↓=]+$/.test(tok)) return tok;
+      if (!tok || /^[\s,;:.!?·•/*~—“”"'‘’<>→⇌↑↓=]+$/.test(tok)) return tok;
       return formatTokenChemistry(tok).unicode;
     })
     .join('');

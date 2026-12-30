@@ -794,7 +794,7 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
                       <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                         Bấm nút bên dưới để hệ thống biên soạn bản tóm tắt lý thuyết chuẩn SGK{' '}
                         <strong>Kết nối tri thức với cuộc sống</strong> gồm yêu cầu cần đạt, kiến thức trọng tâm,
-                        sơ đồ tư duy, công thức/ví dụ minh họa, mẹo tránh bẫy và 3 câu hỏi tự kiểm tra nhanh.
+                        sơ đồ tư duy, công thức/ví dụ minh họa, mẹo tránh bẫy và 6 câu hỏi ôn tập (3 Biết, 2 Hiểu, 1 Đúng/Sai).
                       </p>
                     </div>
                     <button
@@ -840,7 +840,7 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
                               className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2"
                             >
                               <h4 className="font-bold text-sm sm:text-base text-indigo-900">
-                                {kp.heading}
+                                <MathRenderer content={kp.heading} inline />
                               </h4>
                               <div className="text-sm text-slate-800 leading-relaxed whitespace-pre-line">
                                 <MathRenderer content={kp.content} />
@@ -874,7 +874,7 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
                               className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200/80 space-y-1.5"
                             >
                               <div className="text-xs font-extrabold uppercase tracking-wide text-indigo-700">
-                                {item.label}
+                                <MathRenderer content={item.label} inline />
                               </div>
                               <div className="text-sm text-slate-900 leading-relaxed whitespace-pre-line">
                                 <MathRenderer content={item.content} />

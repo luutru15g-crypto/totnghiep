@@ -7,6 +7,8 @@ import {
   normalizeMhchemBody,
   replaceBalancedCommand,
   formatPlainChemistryHtml,
+  isPlainChemicalFormula,
+  normalizeBareChemistryInLatex,
 } from '../utils/chemistryFormatter';
 
 interface MathRendererProps {
@@ -39,7 +41,13 @@ function escapeHtmlPreservingSafeTags(input: string): string {
 function renderLatexSafely(tex: string, displayMode: boolean): string {
   const repaired = repairCorruptedLatex(tex.trim());
   // Normalize \ce{...} bodies inside math blocks so arrows, states & conditions render cleanly
-  const normalized = replaceBalancedCommand(repaired, 'ce', (inner) => `\\ce{${normalizeMhchemBody(inner)}}`);
+  const withNormalizedCe = replaceBalancedCommand(
+    repaired,
+    'ce',
+    (inner) => `\\ce{${normalizeMhchemBody(inner)}}`
+  );
+  // Also auto-wrap bare chemical formulas mistakenly written inside $...$ without \ce{...}
+  const normalized = normalizeBareChemistryInLatex(withNormalizedCe);
   try {
     return katex.renderToString(normalized, {
       displayMode,
@@ -151,8 +159,16 @@ export function renderMathAndChemistryToHtml(raw: string): string {
     );
   });
 
-  // 2. Protect inline code `...`
+  // 2. Protect inline code `...` (except strict multi-element chemistry formulas like `C2H5OH`)
   result = result.replace(/`([^`\n]+)`/g, (_, code: string) => {
+    const trimmed = code.trim();
+    if (trimmed && isPlainChemicalFormula(trimmed, true)) {
+      const escapedChem = trimmed
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return stash(formatPlainChemistryHtml(escapedChem));
+    }
     const escaped = code
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
