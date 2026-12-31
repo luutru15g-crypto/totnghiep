@@ -51,13 +51,42 @@ interface TheoryExample {
 }
 
 interface TheoryQuickCheck {
-  type?: 'multiple_choice' | 'true_false';
-  difficulty?: 'nhan_biet' | 'thong_hieu';
+  type?: 'multiple_choice' | 'true_false' | 'short_answer';
+  difficulty?: 'nhan_biet' | 'thong_hieu' | 'van_dung';
   question: string;
   options: string[];
   correctIndex: number;
+  correctAnswer?: string;
   subQuestions?: SubQuestionItem[];
   explanation: string;
+}
+
+const SHORT_ANSWER_SUBJECTS = new Set<SubjectId>([
+  'toan',
+  'vatly',
+  'hoahoc',
+  'sinhhoc',
+  'diali',
+]);
+
+function isShortAnswerCorrect(userInput: string, expected: string): boolean {
+  const normalize = (val: string) =>
+    val
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '')
+      .replace(/,/g, '.')
+      .replace(/−/g, '-');
+  const u = normalize(userInput);
+  const e = normalize(expected);
+  if (!u || !e) return false;
+  if (u === e) return true;
+  const uNum = Number(u);
+  const eNum = Number(e);
+  if (Number.isFinite(uNum) && Number.isFinite(eNum)) {
+    return Math.abs(uNum - eNum) < 1e-4;
+  }
+  return false;
 }
 
 interface LessonTheoryData {
@@ -74,7 +103,7 @@ interface TheoryReviewViewProps {
   currentUser: User | null;
 }
 
-const STORAGE_CACHE_KEY = 'thpt_theory_cache_v2';
+const STORAGE_CACHE_KEY = 'thpt_theory_cache_v3';
 const STORAGE_PROGRESS_KEY = 'thpt_theory_progress_v1';
 const STORAGE_NOTES_KEY = 'thpt_theory_notes_v1';
 const STORAGE_PREFS_KEY = 'thpt_theory_prefs_v1';
@@ -135,6 +164,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [tfAnswers, setTfAnswers] = useState<Record<number, Record<string, boolean>>>({});
   const [tfChecked, setTfChecked] = useState<Record<number, boolean>>({});
+  const [saAnswers, setSaAnswers] = useState<Record<number, string>>({});
+  const [saChecked, setSaChecked] = useState<Record<number, boolean>>({});
 
   const currentSubject = useMemo(
     () => SUBJECTS.find((s) => s.id === subjectId) || SUBJECTS[0],
@@ -215,6 +246,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
     setQuizAnswers({});
     setTfAnswers({});
     setTfChecked({});
+    setSaAnswers({});
+    setSaChecked({});
   }, [subjectId, grade, allTopics]);
 
   // Ensure selectedLesson exists in current grade
@@ -242,6 +275,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
     setQuizAnswers({});
     setTfAnswers({});
     setTfChecked({});
+    setSaAnswers({});
+    setSaChecked({});
     setMobileMenuOpen(false);
   };
 
@@ -280,6 +315,8 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
     setQuizAnswers({});
     setTfAnswers({});
     setTfChecked({});
+    setSaAnswers({});
+    setSaChecked({});
 
     const res = await safeFetchJson<{ success: boolean; data?: LessonTheoryData; error?: string }>(
       '/api/ai/generate-theory',
@@ -794,7 +831,10 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
                       <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                         Bấm nút bên dưới để hệ thống biên soạn bản tóm tắt lý thuyết chuẩn SGK{' '}
                         <strong>Kết nối tri thức với cuộc sống</strong> gồm yêu cầu cần đạt, kiến thức trọng tâm,
-                        sơ đồ tư duy, công thức/ví dụ minh họa, mẹo tránh bẫy và 6 câu hỏi ôn tập (3 Biết, 2 Hiểu, 1 Đúng/Sai).
+                        sơ đồ tư duy, công thức/ví dụ minh họa, mẹo tránh bẫy và{' '}
+                        {SHORT_ANSWER_SUBJECTS.has(subjectId)
+                          ? '8 câu hỏi ôn tập (3 Biết, 2 Hiểu, 2 Đúng/Sai, 1 Trả lời ngắn).'
+                          : '7 câu hỏi ôn tập (3 Biết, 2 Hiểu, 2 Đúng/Sai).'}
                       </p>
                     </div>
                     <button
@@ -905,19 +945,29 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
                     {/* 6. Quick Check Interactive Quiz */}
                     {activeTheory.quickCheck.length > 0 && (() => {
                       const knowCount = activeTheory.quickCheck.filter(
-                        (q) => q.type !== 'true_false' && (q.difficulty || 'nhan_biet') === 'nhan_biet'
+                        (q) =>
+                          q.type !== 'true_false' &&
+                          q.type !== 'short_answer' &&
+                          (q.difficulty || 'nhan_biet') === 'nhan_biet'
                       ).length;
                       const understandCount = activeTheory.quickCheck.filter(
-                        (q) => q.type !== 'true_false' && q.difficulty === 'thong_hieu'
+                        (q) =>
+                          q.type !== 'true_false' &&
+                          q.type !== 'short_answer' &&
+                          q.difficulty === 'thong_hieu'
                       ).length;
                       const tfCount = activeTheory.quickCheck.filter(
                         (q) => q.type === 'true_false'
+                      ).length;
+                      const saCount = activeTheory.quickCheck.filter(
+                        (q) => q.type === 'short_answer'
                       ).length;
 
                       const summaryParts: string[] = [];
                       if (knowCount > 0) summaryParts.push(`${knowCount} Biết`);
                       if (understandCount > 0) summaryParts.push(`${understandCount} Hiểu`);
                       if (tfCount > 0) summaryParts.push(`${tfCount} Đúng/Sai`);
+                      if (saCount > 0) summaryParts.push(`${saCount} Trả lời ngắn`);
 
                       return (
                         <div className="space-y-3 pt-2 no-print">
@@ -934,6 +984,117 @@ export const TheoryReviewView: React.FC<TheoryReviewViewProps> = ({ currentUser 
                           </div>
                           <div className="space-y-3">
                             {activeTheory.quickCheck.map((qc, qIdx) => {
+                              const isShortAnswer = qc.type === 'short_answer';
+                              if (isShortAnswer) {
+                                const userInput = saAnswers[qIdx] || '';
+                                const isChecked = Boolean(saChecked[qIdx]);
+                                const expected = String(qc.correctAnswer ?? '').trim();
+                                const isRight = isChecked && isShortAnswerCorrect(userInput, expected);
+
+                                return (
+                                  <div
+                                    key={qIdx}
+                                    className="p-4 rounded-2xl border border-teal-200 bg-teal-50/40 space-y-3"
+                                  >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                      <div className="text-sm font-bold text-slate-900 leading-relaxed flex-1 min-w-[200px]">
+                                        Câu {qIdx + 1}. <MathRenderer content={qc.question} inline />
+                                      </div>
+                                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 border border-teal-200 shrink-0">
+                                        Trả lời ngắn
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                      <input
+                                        type="text"
+                                        value={userInput}
+                                        disabled={isChecked}
+                                        onChange={(e) =>
+                                          setSaAnswers((prev) => ({
+                                            ...prev,
+                                            [qIdx]: e.target.value,
+                                          }))
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' && !isChecked && userInput.trim()) {
+                                            setSaChecked((prev) => ({ ...prev, [qIdx]: true }));
+                                          }
+                                        }}
+                                        placeholder="Nhập đáp án của em (vd: 12,5 hoặc 42)..."
+                                        className={`flex-1 px-3.5 py-2 rounded-xl border text-sm font-semibold outline-none transition-all ${
+                                          isChecked
+                                            ? isRight
+                                              ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
+                                              : 'bg-rose-50 border-rose-400 text-rose-900'
+                                            : 'bg-white border-slate-300 text-slate-900 focus:border-teal-500 focus:ring-2 focus:ring-teal-100'
+                                        }`}
+                                      />
+                                      {!isChecked ? (
+                                        <button
+                                          type="button"
+                                          disabled={!userInput.trim()}
+                                          onClick={() =>
+                                            setSaChecked((prev) => ({ ...prev, [qIdx]: true }))
+                                          }
+                                          className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold transition-colors shrink-0"
+                                        >
+                                          Kiểm tra đáp án
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setSaAnswers((prev) => {
+                                              const next = { ...prev };
+                                              delete next[qIdx];
+                                              return next;
+                                            });
+                                            setSaChecked((prev) => {
+                                              const next = { ...prev };
+                                              delete next[qIdx];
+                                              return next;
+                                            });
+                                          }}
+                                          className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0"
+                                        >
+                                          <RotateCcw className="w-3.5 h-3.5" />
+                                          <span>Làm lại</span>
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    {isChecked && (
+                                      <div className="p-3 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm space-y-1.5">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span
+                                            className={`text-xs font-extrabold px-2.5 py-0.5 rounded-lg border ${
+                                              isRight
+                                                ? 'bg-emerald-100 border-emerald-300 text-emerald-800'
+                                                : 'bg-rose-100 border-rose-300 text-rose-800'
+                                            }`}
+                                          >
+                                            {isRight ? 'Chính xác!' : 'Chưa đúng'}
+                                          </span>
+                                          <span className="text-slate-700">
+                                            Đáp án chuẩn:{' '}
+                                            <strong className="font-mono text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                              {expected}
+                                            </strong>
+                                          </span>
+                                        </div>
+                                        {qc.explanation && (
+                                          <div className="text-slate-700 leading-relaxed pt-0.5">
+                                            <strong className="text-slate-900">Giải thích đáp án: </strong>
+                                            <MathRenderer content={qc.explanation} inline />
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              }
+
                               const isTrueFalse =
                                 qc.type === 'true_false' &&
                                 Array.isArray(qc.subQuestions) &&

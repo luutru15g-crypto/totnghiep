@@ -2424,6 +2424,17 @@ TRẢ VỀ DUY NHẤT 1 ĐỐI TƯỢNG JSON THEO CẤU TRÚC:
         { "id": "d", "label": "d", "content": "Nhận định d", "isCorrect": false, "explanation": "Sai vì..." }
       ],
       "explanation": "Tổng kết ngắn gọn căn cứ SGK Kết nối tri thức của bài học."
+    }${
+      new Set(['toan', 'vatly', 'hoahoc', 'sinhhoc', 'diali']).has(subjectId)
+        ? `,
+    {
+      "type": "short_answer",
+      "difficulty": "van_dung",
+      "question": "Câu hỏi trả lời ngắn yêu cầu tính toán ra một giá trị số cụ thể (nêu rõ đơn vị và quy tắc làm tròn nếu có)?",
+      "correctAnswer": "12,5",
+      "explanation": "Trình bày rõ các bước tính để ra đáp án chuẩn."
+    }`
+        : ''
     }
   ]
 }
@@ -2433,11 +2444,17 @@ YÊU CẦU SỐ LƯỢNG BẮT BUỘC:
 - 1 mindMap (center ngắn gọn + 4-5 nhánh chính súc tích bám sát keyPoints, mỗi nhánh 2-4 từ khóa ngắn dưới 12 từ)
 - 2-4 mục formulasOrExamples
 - 2-3 mục tipsAndMistakes
-- Mảng "quickCheck" PHẢI CÓ ĐÚNG 6 CÂU theo đúng thứ tự và cơ cấu sau:
+- Mảng "quickCheck" PHẢI CÓ ĐÚNG ${new Set(['toan', 'vatly', 'hoahoc', 'sinhhoc', 'diali']).has(subjectId) ? '8 CÂU' : '7 CÂU'} theo đúng thứ tự và cơ cấu sau:
   + 3 câu đầu: "type": "multiple_choice", "difficulty": "nhan_biet" (mức Biết).
   + 2 câu tiếp theo: "type": "multiple_choice", "difficulty": "thong_hieu" (mức Hiểu).
-  + 1 câu cuối: "type": "true_false", "difficulty": "thong_hieu" gồm ĐÚNG 4 ý a, b, c, d có cả nhận định đúng và sai; mỗi ý BẮT BUỘC có "explanation" nêu rõ TẠI SAO nhận định đó đúng (Đúng vì...) hoặc TẠI SAO sai (Sai vì..., chỗ sai là... và sửa lại đúng là...).
+  + 2 câu tiếp theo: "type": "true_false", "difficulty": "thong_hieu" (2 tình huống/ngữ cảnh KHÁC NHAU bám sát bài học), MỖI câu gồm ĐÚNG 4 ý a, b, c, d có cả nhận định đúng và sai; mỗi ý BẮT BUỘC có "explanation" nêu rõ TẠI SAO nhận định đó đúng (Đúng vì...) hoặc TẠI SAO sai (Sai vì..., chỗ sai là... và sửa lại đúng là...).${
+    new Set(['toan', 'vatly', 'hoahoc', 'sinhhoc', 'diali']).has(subjectId)
+      ? '\n  + 1 câu cuối: "type": "short_answer", "difficulty": "van_dung" (dạng trả lời ngắn theo chuẩn thi tốt nghiệp THPT), trường "correctAnswer" CHỈ chứa giá trị số hoặc kết quả rất ngắn gọn (tối đa 4 kí tự số nếu có thể, ví dụ "12,5", "42", "-3", "0,75"), trường "explanation" hướng dẫn giải chi tiết từng bước.'
+      : ''
+  }
 - Với câu multiple_choice: 4 options KHÔNG ghi tiền tố A./B./C./D., độ dài tương đồng nhau.`;
+
+    const includeShortAnswer = new Set(['toan', 'vatly', 'hoahoc', 'sinhhoc', 'diali']).has(subjectId);
 
     const response = await generateContentWithRetry(
       {
@@ -2449,7 +2466,7 @@ YÊU CẦU SỐ LƯỢNG BẮT BUỘC:
         },
       },
       1,
-      30000
+      35000
     );
 
     const parsed = extractJsonFromText(response.text || '{}');
@@ -2485,6 +2502,7 @@ YÊU CẦU SỐ LƯỢNG BẮT BUỘC:
     const rawQuickCheck = cleanArr(parsed.quickCheck);
     const normalizedMc: any[] = [];
     const normalizedTf: any[] = [];
+    const normalizedSa: any[] = [];
 
     for (const q of rawQuickCheck) {
       if (!q?.question) continue;
@@ -2518,6 +2536,19 @@ YÊU CẦU SỐ LƯỢNG BẮT BUỘC:
             options: [],
             correctIndex: 0,
             subQuestions,
+            explanation: String(q.explanation || '').trim(),
+          });
+        }
+      } else if (q.type === 'short_answer' || (includeShortAnswer && q.correctAnswer !== undefined && !Array.isArray(q.options))) {
+        const ans = String(q.correctAnswer ?? '').trim();
+        if (ans.length > 0) {
+          normalizedSa.push({
+            type: 'short_answer',
+            difficulty: 'van_dung',
+            question: String(q.question).trim(),
+            options: [],
+            correctIndex: 0,
+            correctAnswer: ans,
             explanation: String(q.explanation || '').trim(),
           });
         }
@@ -2556,7 +2587,11 @@ YÊU CẦU SỐ LƯỢNG BẮT BUỘC:
         ...q,
         difficulty: idx < 3 ? 'nhan_biet' : 'thong_hieu',
       }));
-    const quickCheck = [...orderedMc, ...normalizedTf.slice(0, 1)];
+    const quickCheck = [
+      ...orderedMc,
+      ...normalizedTf.slice(0, 2),
+      ...(includeShortAnswer ? normalizedSa.slice(0, 1) : []),
+    ];
 
     const normalized = {
       objectives: cleanArr(parsed.objectives).map((x: any) => String(x)),
